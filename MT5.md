@@ -44,13 +44,13 @@ All offsets are absolute (from the start of the file); an offset of 0 means none
 
 The nodes form a tree: each node points to its first child and to its next sibling.
 
-The transform of a node is relative to its parent and is applied in this order: `scale`, rotation around X, rotation around Y, rotation around Z and `position`. The coordinate system is right-handed with Y up. The characters (the bodies, which have the head node `0xFFBD`, and their [faces and hands](#faces-and-hands)) look to −Z; the rest of the models (e.g. the items of `model/item`) look to +Z. All the nodes of the maps (e.g. `scene/01/betd/map.mt5`) have the ID `0xFFFF`, the root included.
+The transform of a node is relative to its parent and is applied in this order: `scale`, rotation around X, rotation around Y, rotation around Z and `position`. The coordinate system is right-handed with Y up. The face of a character looks to the X axis of its head node (`0xFFBD`, or the node 3 under the node 1 in old bodies without it, e.g. `KOB_L.chrm`, which have the shoulders and upper arms `0x0004` → `0x0005` and `0x0009` → `0x000A`): −Z in most bodies, +Z in a few whose root is rotated 180° around Y (e.g. `scene/01/d000/buss/OGM_L.chrm`). The [faces and hands](#faces-and-hands) are in the space of the head and the hands; the rest of the models (e.g. the items of `model/item`) look to +Z. All the nodes of the maps (e.g. `scene/01/betd/map.mt5`) have the ID `0xFFFF`, the root included.
 
 | Offset | Size | Type      | Name            | Description                                                                 |
 |-------:|-----:|-----------|-----------------|-----------------------------------------------------------------------------|
 | 0x00   | 4    | uint32    | `id`            | Node (bone) ID. The lowest byte looks like the bone number; the next byte is `0x00` or `0xFF` and the upper 16 bits `0` or `1` (unknown meaning) |
 | 0x04   | 4    | uint32    | `meshOffset`    | Position of the [mesh header](#mesh-header-0x20-bytes), 0 if the node has no mesh |
-| 0x08   | 12   | int32[3]  | `rotation`      | Rotation around X, Y, Z. `0x10000` = 360°                                   |
+| 0x08   | 12   | int32[3]  | `rotation`      | Rotation around X, Y, Z. `0x10000` = 360°. Only the lowest 16 bits are used (e.g. `0xFFFF` = −1, `0xC000` = −90°). See [rotation of the feet](#rotation-of-the-feet) |
 | 0x14   | 12   | float[3]  | `scale`         | Scale                                                                       |
 | 0x20   | 12   | float[3]  | `position`      | Position, relative to the parent                                            |
 | 0x2C   | 4    | uint32    | `childOffset`   | First child node                                                            |
@@ -58,6 +58,12 @@ The transform of a node is relative to its parent and is applied in this order: 
 | 0x34   | 4    | uint32    | `parentOffset`  | Parent node. It is 0 in the root and in some nodes that are not the root (see [alternative meshes](#alternative-meshes)) |
 | 0x38   | 4    | char[4]   | `name`          | 4 characters in the root node of some characters (e.g. `HOSL` in `HOS_L.chrm`), 0 otherwise |
 | 0x3C   | 4    | uint32    | `unknown`       | Unknown, always 0                                                           |
+
+### Rotation of the feet
+
+The feet of the bodies (`0x0012` and `0x0017`) are rotated (`0x2000`, `0xC000`, `0x2000`), i.e. (45°, −90°, 45°), or a value close to it (e.g. `0x2018`): 1202 of the 1345 feet. In 16 feet of 8 models (`SGD_L`, `SGE_L`, `SGI_L`, `SGK_L`, `SGM_L` and `SGN_L.chrm` of `scene/01/stream/humans`, and one foot of `BGA_L.chrm` and `model/chara/bga_l.mt5`) the rotation around Y is `0xFFFF` (almost 0) instead of `0xC000`, and the feet point sideways; with `0xC000` they are like the rest. In the game the motions replace the rotations of the bones, so it isn't seen. The viewer uses −90° in the feet with Y = `0xFFFF` and X and Z close to 45°. Most of the other feet (125) have no rotation (0, 0, 0).
+
+In the pose of the files the arms of the bodies hang close to the body, and the sleeves go through it; the viewer opens the upper arms (`0x0005` under `0x0004` and `0x000A` under `0x0009`) 12° around the Y axis of the shoulders.
 
 ## Mesh header (0x20 bytes)
 
@@ -85,11 +91,11 @@ The faces of a mesh are a list of chunks. Each chunk starts with a `uint16` type
 |----------|--------------------|-----------------------------------------------------------------------------------------------|
 | `0x0000` | 0                  | Padding                                                                                       |
 | `0x0002` | 2 + `size`         | `uint16 size` (0x10) + [polygon parameters](#polygon-parameters-16-bytes). Opaque polygons    |
-| `0x0003` | 2 + `size`         | Same as `0x0002`. Translucent polygons                                                        |
+| `0x0003` | 2 + `size`         | Same as `0x0002`. Translucent polygons (see [translucent polygons](#translucent-polygons))     |
 | `0x0004` | 2 + `size`         | Same as `0x0002`. Punch-through polygons (only seen in MT5 files)                              |
 | `0x0008` | 2                  | `uint16` unknown. Usually 0; also 0x1E, 0x22, 0x32, 0xB4, 0x12C                              |
 | `0x0009` | 2                  | `uint16` index of the texture used by the next strips, in the [texture list](#textures)       |
-| `0x000B` | 2                  | `uint16` UV divisor: UV = value / divisor. Usually 0x400; also 0x200 and 0x100                |
+| `0x000B` | 2                  | `uint16` UV divisor: UV = value / divisor. Usually 0x400; also 0x200 and 0x100. Without this chunk (only in `KOB_L.chrm`, `model/object/line.mt5` and `pilon.mt5`) the UVs go from 0 to 0x100: the divisor is 0x100 |
 | `0x000E` | 2 + `size`         | `uint16 size` (8) + [colors](#colors-8-bytes) of the next strips                              |
 | `0x0010` | 2 + `size`         | [Strips](#strips): vertex index                                                               |
 | `0x0011` | 2 + `size`         | [Strips](#strips): vertex index, U, V                                                         |
@@ -107,7 +113,7 @@ They look like the polygon header of the Dreamcast PowerVR (CLX2) graphics chip.
 | Offset | Size | Type   | Name     | Description                                                                                       |
 |-------:|-----:|--------|----------|---------------------------------------------------------------------------------------------------|
 | 0x00   | 4    | uint32 | `pcw`    | Parameter control word. Bits 24–26 are the list type: 0 opaque, 2 translucent, 4 punch-through (it matches the chunk type). E.g. `0x808C002E` |
-| 0x04   | 4    | uint32 | `isp`    | ISP/TSP instruction word (depth compare and culling). Usually `0xC8000000`                        |
+| 0x04   | 4    | uint32 | `isp`    | ISP/TSP instruction word (depth compare and culling). Usually `0xC8000000`. The culling mode (bits 27–28) is always 1, which only culls very small polygons; see [back faces](#back-faces) |
 | 0x08   | 4    | uint32 | `tsp`    | TSP instruction word: blending (`0x20...` one/zero for opaque, `0x94...` source alpha/inverse source alpha for translucent), UV flip (bit 18 U, bit 17 V), UV clamp (bit 16 U, bit 15 V), filter, texture instruction. See [texture wrapping](#texture-wrapping) |
 | 0x0C   | 4    | uint32 | `tcw`    | Texture control word (pixel format in bits 27–29). The texture address is 0                      |
 
@@ -123,12 +129,18 @@ The UVs go outside [0, 1] in many meshes, and the `tsp` of the polygon parameter
 
 Symmetric details use the flip to store only part of the image: the wheels of `model/item/gacgtrxg.mt5` use a quarter of a wheel with UVs from 0 to 2 and flip U and V (`tsp` = `0x20062440`), and its bumper and windshield store half of the image with flip U (`0x20042440`). Most polygons repeat; around 15 % clamp both axes and 6 % flip some axis.
 
+### Translucent polygons
+
+The PowerVR of the Dreamcast sorts the translucent polygons by depth, so the models don't store them in drawing order, and many solid parts are in the translucent list with textures that are opaque in most pixels: e.g. the walls of the box of `model/item/gach5rrg.mt5` and the base of `gach5slg.mt5`. Drawn in file order without sorting, the walls at the back are drawn on top of the front ones. The viewer sorts the translucent triangles from back to front when the camera moves, draws them after the opaque and punch-through ones, and lets them write the depth.
+
 ### Colors (8 bytes)
 
 | Offset | Size | Type   | Name     | Description                                                       |
 |-------:|-----:|--------|----------|-------------------------------------------------------------------|
 | 0x00   | 4    | uint32 | `base`   | Base color, ARGB (e.g. `0xFFFFFFFF`, `0xFFB2B2B2`)                |
 | 0x04   | 4    | uint32 | `offset` | Offset (specular) color, ARGB. Usually `0xFF000000` or `0xFFFFFFFF` |
+
+The polygons use the intensity mode of the PowerVR (PCW `0x808C002E`: bits 4–5 = 2), where the color of the polygon is the base color multiplied by the lighting, and it multiplies the texture. The base color applies to the next strips without vertex colors (`0x0010`, `0x0011`, `0x0013`) until the next colors chunk; it is white if there is none. Many models are colored only by it, with white or almost white textures: e.g. the red shoes of Tails (`model/item/gacrtl1g.mt5`, base `0xFFFF0000`) or the blue of Metal Sonic (`gacrmetg.mt5`). Of the 145 different base colors of the game, `0xFFFFFFFF` is used by 95 % of the chunks, followed by greys (`0xFFB2B2B2`, `0xFFCCCCCC`…). The viewer doesn't use the offset color, which is probably scaled by a specular intensity computed at runtime.
 
 ### Strips
 
@@ -150,11 +162,28 @@ Each strip is an `int16` vertex count followed by that many entries. The count i
 
 The entries form a triangle strip: entries *i*, *i*+1, *i*+2 make a triangle. Taking the usual strip order (*i*, *i*+1, *i*+2 for even *i* and *i*+1, *i*, *i*+2 for odd *i*), the triangles are clockwise when looking at the side the vertex normals point to.
 
+#### Back faces
+
+The polygons are one-sided: where both sides of a surface are seen, the models have a second polygon in the same place with the opposite winding (e.g. the white back of the poster `model/item/srp3h00g.mt5`, the inside of the box of `gach5rrg.mt5` or of the canopy of the umbrella `model/chara/kasm400g.mt5`). The culling mode of the polygon parameters doesn't cull the back faces, so the game must cull them itself: drawn without culling, the two sides fight and pieces of the back show on the front. The winding agrees with the vertex normals in 99.8 % of the triangles of a sample of 400 models.
+
 A negative vertex index `-n` points to the vertex `vertexCount - n` of the mesh of the parent node: it joins the mesh to its parent (e.g. a forearm to the arm). Some models use negative indices that point to a mesh of another model: the faces (`_F`) and hands (`_TL`, `_TR`) of a character attach to its body (`_L`, see [faces and hands](#faces-and-hands)). Some MT5 files also use indices equal to or greater than `vertexCount`; their meaning is unknown.
 
 ## Alternative meshes
 
 Some character models have a second branch under the root with copies of a node that have no mesh (same `id` as the head) and children with `parentOffset` = 0 and the same `id` as the face. They look like alternative faces (e.g. expressions) that replace the face mesh. Their negative vertex indices point to the mesh of the node with the same `id` as their parent (the head). The copy of the head is placed at the origin, not at the head, so these meshes are only correct when attached to the original node; the viewer doesn't show them.
+
+## Animation frames
+
+Some models are animations made of frames: a node without mesh whose children are the frames, 3 or more leaf nodes with a mesh, the same transform and overlapping bounding spheres. Shown at the same time, the frames overlap. They are found in:
+
+| Models                                                         | Frames | Root ID  | Content                                          |
+|----------------------------------------------------------------|-------:|----------|--------------------------------------------------|
+| `model/object/hat02l*p.mt5`, `hato/`, `scene/0x/mfsy/z4h02l*p.mt5` | 20     | `0x004F` | Pigeon: 12 frames with the wings open (82 triangles), 8 with the wings folded (62 triangles) |
+| `model/object/*160201p.mt5`, `gull/`, `scene/0x/mfsy/z*e201p.mt5`  | 17     | `0x004F` | Gull flapping its wings                          |
+| `model/object/bf60200g.mt5`                                     | 16     | `0xFFFF` | Bat flapping its wings                           |
+| `scene/0x/model/chara/bfa0101g.mt5`                             | 6      | `0xFFFF` | Flame, a different texture in each frame         |
+
+All the frames of a model have the same topology, except the two animations of the pigeon. The frame rate is unknown; the viewer plays them at 15 frames per second.
 
 ## Faces and hands
 
