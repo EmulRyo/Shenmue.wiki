@@ -132,6 +132,8 @@ Symmetric details use the flip to store only part of the image: the wheels of `m
 
 The PowerVR of the Dreamcast sorts the translucent polygons by depth, so the models don't store them in drawing order, and many solid parts are in the translucent list with textures that are opaque in most pixels: e.g. the walls of the box of `model/item/gach5rrg.mt5` and the base of `gach5slg.mt5`. Drawn in file order without sorting, the walls at the back are drawn on top of the front ones.
 
+The polygons with the same texture can spread over the whole model (e.g. a texture used in all the room of `scene/01/toki/map.mt5`), and the translucent list mixes solid parts with really transparent ones, like the glass of the showcases of that room with the objects behind it: they need to be sorted by polygon (or by pixel, like the PowerVR), not by texture.
+
 ### Colors (8 bytes)
 
 | Offset | Size | Type   | Name     | Description                                                       |
