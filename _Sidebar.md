@@ -18,6 +18,12 @@
 - [SCNF](SCNF)
 - [Lip-sync](Lip-sync)
 
+**Cutscenes**
+- [AUTH](AUTH)
+
+**Animations**
+- [MOTN](MOTN)
+
 **Audio**
 - [XWM](XWM)
 - [SND](SND)
