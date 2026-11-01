@@ -125,6 +125,22 @@ The model is scaled, rotated around the vertical axis and moved to its position,
 
 A door and a dark box are often placed together, at the same or almost the same position, with the same angle or with angles 180° apart.
 
+### Jukebox
+
+The program of the 13 bars with a jukebox (`dbhb`, `dgct` and `dsli` of `scene/01`, `02` and `03`, `mfsy` and `mkyu` of `scene/02` and `03`) uses the jukebox as a character: its code has the IDs `JBOX` (the jukebox) and `JCNT` as 4-character literals, next to other character IDs such as `AKIR`, `ASTD` or `MO01`, and its data has strings of the jukebox such as `HMOT_JBX.BIN` and the list of its songs (`bgm045.snd`, `bgm015.snd`...). The jukebox isn't placed by the program nor by the chunks of the file: it is the character `JBOX` of a [CHRT](CHRT) script (`CHARA`) of a [PKF](PKF) of the map folder, with the model of its `DefImage("JBOX")`:
+
+| Maps   | PKF           | Model          | Position                   | Angle |
+|--------|---------------|----------------|----------------------------|------:|
+| `dbhb` | `jukebox.pkf` | `JUKK202G.MT5` | (4.5, 0, -8.09)            | 0     |
+| `dgct` | `mpk00.pkf`   | `JUKK203G.MT5` | (4.3, 0, -0.69)            | 229.99 |
+| `mkyu` | `mpk00.pkf`   | `JUKK204G.MT5` | (-79.1523, 0.0007, 46.2496) | -45  |
+| `mfsy` | `alpha.pkf`   | `JUKK205G.MT5` | (-29.419, 0, 76.4475)      | 44.99 |
+| `dsli` | `mpk00.pkf`   | `JUKK206G.MT5` | (-0.754, 0, -0.086)        | 180   |
+
+The model file is in the PKS of the same name (e.g. `jukebox.pks`). The package that isn't `mpk00` is named in the data of the program: `JUKEBOX` after `scene/01/DBHB` in `scene/01/dbhb`, `ALPHA` after `scene/02/MFSY` in `scene/02/mfsy`. The character is a standing object with a collision: `Image("JBOX")`, `OBJECT`, `FLAGS("DISP")`, `Position`, `Angle` (none in `dbhb`), `SHADOWOFF`, `TinyMot`, and in all but `dsli` `Coli(8)`, `Size(1.0, 1.5, 0.55)` and `Level(1.0)`. The position and the angle are in the coordinates of the map models and the cameras; the model is made around the origin, on the floor, with its front towards -Z at angle 0, and the placed jukebox stands with its back against a wall of the bar.
+
+The same scripts have the characters `JCNT`, `ASTD` and `D_TE` (with `Position(0, 0, 0)`, or without a position in `dgct`) and `YKUR` (the model `YKB_UR.MT5` of the `DefImage("YKB_UDE_R")`, a right arm, placed next to the jukebox). In `mfsy` they are in another package, `alp_juke.pkf` (named `ALP_JUKE` in the program). `scene/03/m3fb` and `scene/03/ma00` also have `JBOX` in their program, but no jukebox character in their folder.
+
 ## CHRD — Characters
 
 Holds a [CHRT](CHRT) script: the characters and objects of the map, with their models, positions and flags.
@@ -134,7 +150,44 @@ Holds a [CHRT](CHRT) script: the characters and objects of the map, with their m
 | 0x00   | 8    | —    | header | [Chunk header](#chunk-header-8-bytes) (`CHRD`) |
 | 0x08   | —    | —    | script | `CHRS` block followed by its `STRG` block, exactly as in a [CHRT](CHRT) file. `CHRD.size` = 8 + `CHRS.size` + size of the `STRG` block |
 
-21 files (`dgct`, `dkpa`, `dmaj`, `drht`, `dsba` and `dsus` of `scene/01`, `02` and `03`, `ydb1` of `scene/02` and `03`, and `scene/03/tery`) have no characters: their `CHRD` chunk, the smallest one (0x4C bytes), is the same in all of them and holds the [empty script](CHRT#empty-script) `Character('____', 3) { Flags("Kill") }`.
+26 files have no characters in this chunk: their `CHRD` chunk, the smallest one (0x4C bytes), holds the [empty script](CHRT#empty-script) `Character('____', 3) { Flags("Kill") }`. 21 of them (`dgct`, `dkpa`, `dmaj`, `drht`, `dsba` and `dsus` of `scene/01`, `02` and `03`, `ydb1` of `scene/02` and `03`, and `scene/03/tery`) have exactly that script; the other 5 (`scene/01/dhqb`, `dslt` of `scene/01`, `02` and `03`, and `scene/03/mb9q`) have the variant `Character('....', 3) { Flags("KILL") }`. All 26 maps have their characters in the script of their base package (see below).
+
+### Characters of the base package
+
+Most map folders have a package named `mpk00` (`mpk00.pkf` and `mpk00.pks`, 96 of the 136 maps). In 87 of them, the [IPAC](IPAC) block of `mpk00.pkf` has a [CHRT](CHRT) script named `CHARA`, with more characters and objects of the map than the `CHRD` chunk: 1294 characters in those 87 scripts, against 395 in the `CHRD` chunks of 110 maps. Counting only the characters with an image, without the flag `SLEEP` and with a position in the scene (no coordinate of ±1000 or more), there are 490 in the `CHARA` scripts of 63 maps and 242 in the `CHRD` chunks.
+
+The positions are in the coordinates of the map models and of the cameras, as those of the `CHRD` chunk. In `scene/01/dslt` (a slot machine hall), the `CHRD` chunk is the empty script and the `CHARA` script has the 38 characters of the map: `AKIR`, the slot machines `SLT1` to `SLTG` (all with the model `$SLT02LWX.MT5`) placed in rows along the walls (e.g. `SLT1` to `SLT4` at x = 0 and z from -6.9 to -4.65, at angle 90, and `SLT5` to `SLT8` at x = 5.7, at angle -90), the ceiling fans `FAN1` to `FAN4`, `DRAM` (`$DRM02S2G.MT5`, a set of reels), `RMP1` to `RMP3`, `RMPY`, `RMPR` and `RMPG` (`RAMP`, *probably* lamps), and others. `SLTM` (`$SLT02HXG.MT5`) is placed at (0, -10, 0), under the floor.
+
+Ryo (`AKIR`) has the image `YKB_M`, his body, but only 3 of the 136 map folders have its model: `YKB_M.chrm` in the `mpk00` of `dgct`, `dhqb` and `dkpa` of `scene/01`, with the other parts of Ryo (`YKB_B`, `YKB_F`, the hands `YKB_TL` and `YKB_TR`, the arms `YKB_UL` and `YKB_UR`). The other maps reference `YKB_M` without the model, e.g. `scene/01/daza`, whose `mpk00` only has the arms. The model of the body is in the model folder of each scene, `scene/01/model/chara/ykb_m.mt5` (also in `scene/02` and `scene/03`), and in `misc/coldinit/YKB_M.chrm`.
+
+Other characters also reference models that are only in that folder. In `scene/01/jd99`, which has no packages, the `CHRD` chunk has `AKIR` and `TAXI`, an `Object` with the image `@C85N310G.MT5`, *probably* the taxi: the map folder only has the map models, and the model is `scene/01/model/chara/c85n310g.mt5`.
+
+Not every character of the script is in the map when it is loaded:
+
+- Many have the flag `SLEEP` and no position, e.g. the 6 objects of `scene/01/dbhb` (`SHAKER`, `GLASS`, `SAKE_SET`...). Others have `SLEEP` and a position in the map, e.g. `TAXI` of `scene/01/jd99` at (10.9, -0.1, -2.6).
+- Many wait off the scene, e.g. most characters of `scene/01/dcbn`, at (0, 0, -1000). Some wait at positions below 1000, outside the map models: `ZASI` of `scene/01/daza` has a single `Position(300, 0, 0)`.
+
+### Characters of the other packages
+
+Other packages of the folder have their own `CHARA` script, with the characters of other situations of the map: `scene/01/d000` has 17 more (`yoru`, `omg`, `yq14`, `buss`, `auth`...), `scene/01/dcbn` has `dcb0` to `dcb4`, and some bars have the [jukebox](#jukebox) in another package (`jukebox`, `alp_juke`). The data of the [scene program](#scn3--scene-program) usually has their names in uppercase (`COMMON01`, `NINJIN`, `DCB0`...): *probably* the program loads them when needed.
+
+The Hazuki house (`jomo` of `scene/01`, `02` and `03`) has no `CHARA` script in `mpk00`, which only has the map models (`MAP.MAPM` to `MAP08.MAPM` in `mpk00.pks`). The furniture parts that open are in the `CHARA` script of `common01`, `common02` or `common03` (141 characters, the models in the PKS of the same name), as objects with `Flags("SLEEP")`, a first `Position(0, 0, -1000)` and a second `POSITION` and `ANGLE` in the map:
+
+| Characters        | Models                                   | Position (scene/01) | Object |
+|-------------------|------------------------------------------|---------------------|--------|
+| `DDR1`, `DDR2`    | `REIO101G`, `REIO102G`                   | (12.81, 1.55 and 0.62, -1.8), -90 | Upper and lower doors of the fridge |
+| `ATS1` to `ATS7`  | `TANM4w3G` (4), `TANM4w4G` (2), `TANM402G` | x 18.02 to 18.59, z 2.44 | Drawers of the chest of Ryo's room |
+| `AKD2` to `AKD4`  | `DESM402G` (2), `DESM403G`               | (16.87, 0.1 to 0.56, 3.77), 90 | Drawers of Ryo's desk |
+| `ITS1` to `ITS7`  | as `ATS1` to `ATS7`                      | x 20.26, z -4.15 to -3.58, -90 | Drawers of the chest of Iwao's room |
+| `IKD1`, `IKD2`    | `HIKW101G`                               | (20.35, 0.24, -2.26 and -2.55), -90 | Drawers of Iwao's room |
+| `BMB1` to `BMB5`, `BMBO` | `BUTM401G` to `BUTM403G`, `BUTK300G` | x 2.63 to 2.69 | Drawers and doors of the Buddhist altar |
+| `D1C1` to `D1C4`, `IMC1` to `IMC4` | `CHDS500G`, `CHSS500G`, `CHSS501G` | x 12.89 and x 14.15 | Doors and drawers of two cupboards |
+| `DND1`, `DND2`    | `TUDT202G`, `TUDT203G`                   | (11.92, 1.92, -4.84) | Doors of a wall cupboard of the kitchen |
+| `itbL`/`itbR`, `btbL`/`btbR`, `ktbL`/`ktbR` | `TNBR102G`, `TNBR101G` | y 2.2 | Left and right doors of the upper closets |
+
+The same script has other objects of the house (the lamps `LGWS2nnG`, the telephone `TEL_`, clocks, pictures, futons, a radio cassette...) and the `DefImage` of the doors of the door table (`DR15_026`, `DR23_000`, `DR01_015`...). Some objects have positions near the origin, e.g. `pwkm` (`WALKMAN`) at (0.02, 0.01, -0.2) and `IDEN` at (0, 0.05, -0.2): *probably* relative to something that holds them. The package `ninjin` of `scene/01/jomo` has a meal for two (rice `GOHR`/`GOHI`, miso soup `MISR`/`MSOI`, chopsticks `HSR1`/`HSR2` and `HSI1`/`HSI2`, the carrots `NINJ`...) on the table at about (10.7, 0.75, -2.5).
+
+Some packages define the same character IDs as another one: they are *probably* alternatives, of which the program loads one. `dcb0` to `dcb4` of `dcbn` and `mky0` to `mky4` of `mkyu` share their 20 IDs (`cnc1`..., `mnc1`..., objects waiting at (0, 0, -1000) with a different image in each package, e.g. `mnc1` has the image `mnc1`, `mnc8`, `mncc`, `mncg` or `mnck`), and `pk_box` and `pk_box2` of `scene/03/ma00` and `mfsy` share the boxes `BOX1`, `BOX2`... (images `BOX_M` and `BOX2_M`). Fewer IDs are shared elsewhere: `HAUK` in `mpm1` and `mpm2` of `jhd0`, `SINF` in `bebf` and `houmon` of `scene/02/jomo`, and the can `CAN1` in `coke`, `fatg`, `fato` and `sprt` of `d000` (`COKS520G`, `FAGS520G`, `FAOS520G`, `SPRS520G`, one per drink).
 
 ## ECAM — Cameras
 
@@ -146,7 +199,7 @@ A list of fixed or animated cameras, each one with a 4-digit ID. The game files 
 |-------:|-----:|---------|---------|-------------|
 | 0x00   | 4    | char[4] | `id`    | Camera ID: 4 ASCII digits (`0000`, `0101`, `5010`...) |
 | 0x04   | 4    | uint32  | `size`  | Size of the camera in bytes, from `id`. The next camera starts at `offset + size` |
-| 0x08   | 4    | uint32  | `flags` | Bit `0x20`: there is a roll curve. Bit `0x40`: there is a field of view curve. The rest of the bits (`0x80` and the higher bits: values such as `0x197660`) are unknown. The usual values of the low byte are `0x60` (4381 cameras), `0x40` (409) and `0x00` (134) |
+| 0x08   | 4    | uint32  | `flags` | Bit `0x20`: there is a roll curve. Bit `0x40`: there is a field of view curve. Bit `0x400000`: [transition from the current camera](#transitions-from-the-current-camera). The rest of the bits (`0x80` and the higher bits: values such as `0x197660`) are unknown. The usual values of the low byte are `0x60` (4381 cameras), `0x40` (409) and `0x00` (134) |
 | 0x0C   | —    | —       | curves  | 6 to 8 curves, with the same format as the [curves of AUTH](AUTH#animation-curves): `uint32 count`, `float times[count]`, `float values[count]`, `float tangents[count]` (`4 + 12 × count` bytes) |
 
 | Curve | Present          | Description |
@@ -157,6 +210,16 @@ A list of fixed or animated cameras, each one with a 4-digit ID. The game files 
 | next  | If `flags & 0x40` | Field of view in degrees (usually 60) |
 
 Most cameras have curves of one key (a fixed camera). The camera of the `ACAM` chunk of [AUTH](AUTH) has the same curves, with the value `0x61` in the place of `flags`.
+
+### Transitions from the current camera
+
+Bit `0x400000` of `flags` is set in 362 cameras, always together with bit `0x200000` (neither appears without the other). In all of them every key at time 0 has the value 0, even in the field of view curve: the keys at time 0 are *probably* a placeholder of the camera at the start, and the camera is a transition from the current one to the values of the last keys. The roll and field of view curves often have no key at time 0, only one key at the end (for example cameras `0150` and `0151` of the shops `dbhb`, `dgct`, `dsli`, `mfsy` and `mkyu`: one key at 1 s with a roll of 5 and a field of view of 15). A few curves have only the placeholder key (the target of camera `7211` of `dgct` and `mkyu`, all the curves of cameras `1100` and `1200` of `scene/02/d000`).
+
+The values of the transitions depend on bit `0x200` (see [Cameras near the origin](#cameras-near-the-origin)): 189 of the 203 transitions with it stay within 5 units of the origin (142 of 156 in the maps with a camera beyond 30 units), and only 32 of the 159 without it (3 of 63 in those maps). The transitions without bit `0x200` end at a place of the map; those with it *probably* end at a place relative to a character.
+
+### Cameras near the origin
+
+Bit `0x200` (almost always together with bit `0x2000`) is set in many cameras whose values stay near the origin, even in maps whose other cameras are 100 or more units away. In the maps with a camera beyond 30 units, 985 of the 1200 cameras with bit `0x200` stay within 5 units of the origin, against 24 of the 1087 cameras without it. Those positions are *probably* relative to a character or an object, not to the map. Cameras `0150` to `0152` of the shops are an example: their targets are about 0.25 units from the origin, with a field of view of 15 (a close-up). The 13 files that have them (`dbhb`, `dgct`, `dsli`, `mfsy` and `mkyu`) are the bars with a jukebox, and their [scene program](#scn3--scene-program) contains the strings `JBOX` and `JCNT`: they are *probably* the cameras of the jukebox, relative to it or to Ryo in front of it. Its position isn't in the chunks of the file but in a CHRT script of the map folder (see [Jukebox](#jukebox)); only `scene/03/m3fb` and `scene/03/ma00` also contain `JBOX`, without these cameras.
 
 ## LGHT — Lights
 
