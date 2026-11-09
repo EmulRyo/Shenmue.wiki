@@ -69,7 +69,7 @@ The empty chunks (`ATTR`, `REGD`, `LSCN`, `CMPS`, `MVTR`, `HGML`) have no data: 
 
 ## SCN3 — Scene program
 
-The program of the map. In 119 files it is **native SH-4 machine code** (the CPU of the Dreamcast): version `0x20000`. In the other 17 (`scene/01/0000`, `betd`, `jd99`, `mf99`...) it is a bytecode: version `0x100`. All the offsets are relative to the start of the chunk.
+The program of the map. In 119 files it is **native SH-4 machine code** (the CPU of the Dreamcast): version `0x20000`. In the other 17 (`scene/01/0000`, `betd`, `jd99`, `mf99`...) it is a bytecode: version `0x100`. All the offsets are relative to the start of the chunk. The `scenario/` folder has the program of every map as a bytecode, in a separate [SCN](SCN) file.
 
 | Offset | Size | Type   | Name        | Description |
 |-------:|-----:|--------|-------------|-------------|
@@ -85,6 +85,7 @@ The program of the map. In 119 files it is **native SH-4 machine code** (the CPU
 | 0x28   | 8    | —      | —           | Always 0 |
 | 0x30   | —    | —      | code        | Code, up to `dataStart`. In the 119 SH-4 files it starts with the same bytes `86 2F 96 2F A6 2F D6 2F` (`mov.l r8,@-r15` … `mov.l r13,@-r15`) |
 | `dataStart` | — | —   | data        | Data used by the code: floats, colors, tables of offsets and null terminated strings (paths such as `scene/02/model`, model names such as `C1305S3G.MT5`, sprite names such as `SCROLL27.SPR`) |
+| `end`  | —    | —      | relocations | Version `0x100` only: list of [relocations](SCN#relocations), ended by 8 null bytes. Only `scene/03/door` has entries (49); the other 16 chunks have only the 8 null bytes |
 
 The data of 129 files contains the values `20.0, 800.0, 1.0, 0xFFFFFFFF`, the same as the default [fog](#fog--fog).
 
@@ -350,7 +351,43 @@ Contains one set (78 files) or two sets (2 files, size `0xA8`) of three chunks `
 
 ## SCEX — Cutscenes
 
-Contains `TRCK` chunks: [AUTH](AUTH) cutscenes (259 in the game files), with their `ASEQ`, `ACAM`, `AMOV` and optional `ASTR` chunks. `scene/01/op00` also has two `MLWD` chunks of 0x2C bytes, unknown. An `SCEX` chunk can be empty (size 8).
+Contains `TRCK` chunks: [AUTH](AUTH) cutscenes, with their `ASEQ`, `ACAM`, `AMOV` and optional `ASTR` chunks. `scene/01/op00` also has two `MLWD` chunks of 0x2C bytes, unknown, between the `TRCK` chunks (after the 10th and the 22nd). An `SCEX` chunk can be empty (size 8): `jabe` of the three discs and `scene/03/tery`.
+
+The game files have 259 `TRCK` chunks in 18 files, but 74 of them are empty: only the 8-byte header (`TRCK`, size 8), with no `ASEQ`. They are only found in the three `jomo` files (the Hazuki house), which have 49 `TRCK` chunks each, empty or not, as if each disc filled its own cutscenes in a table of 49:
+
+| File | `TRCK` | Cutscenes | Empty |
+|------|-------:|----------:|------:|
+| `scene/01/jomo` | 49 | 21 | 28 |
+| `scene/02/jomo` | 49 | 30 | 19 |
+| `scene/03/jomo` | 49 | 22 | 27 |
+| `scene/01/op00` | 47 | 47 | 0 |
+| `scene/03/nbik` | 23 | 23 | 0 |
+| `scene/01/op02` | 7 | 7 | 0 |
+| `scene/02/arar`, `scene/03/dxms` | 5 | 5 | 0 |
+| `scene/02/gmct` | 4 | 4 | 0 |
+| `betd` (3 discs), `scene/01/tatq` | 3 | 3 | 0 |
+| `scene/01/yq14`, `scene/02/dski`, `scene/03/msbs`, `scene/03/ydma` | 2 | 2 | 0 |
+| `scene/03/arar` | 1 | 1 | 0 |
+
+The empty chunks are scattered among the others (e.g. `scene/01/jomo` starts with two empty chunks, then a cutscene, two empty chunks...).
+
+### The map of scene/01/op00
+
+The folder of `scene/01/op00` (the prologue, 47 cutscenes) has no model of the map: its map and its characters are in `op00/op99.afs`, an [AFS](AFS) without [IDX](IDX) whose 32 entries are 16 pairs of a [PKF](PKF) (the textures and a `CHARA.CHRT`) and a [PKS](PKS) (the models). The program of the file names them by the AFS and the indices of each pair (`OP99.afs#000#001`... `OP99.afs#030#031`), several times, next to the names `OPEN1`, `OPEN2`, `A0114` and `A01103`.
+
+| Entries | Models of the PKS |
+|---------|-------------------|
+| 0–23 | Characters and objects (e.g. Iwao `IWA_M`, 16–17; Lan Di `KOK_M`, 18–19; Fukusan `FUK_M`, 8–9; `BLA_M` and `BLB_M` (`KURA` and `KURB` of the cutscenes), 12–13; Ine `INE_M`, 4–5) |
+| 24–25 | `OMO.MAPM`, and `YKD_M` |
+| 26–27 | `JIMENHAL.MAPM`, `NAIB.MAPM`, `NIWAKAL.MAPM`, `OMADO.MAPM`, and `COLLI.COLI` |
+| 28–29 | `OOSAKI.MAPM` |
+| 30–31 | `JYUU.MAPM` |
+
+The map models are the `MAPM` files (the extension in the [IPAC](IPAC) dictionary; their data is an [MT5](MT5) model), which are not named `MAP*` as in the other maps: these are the only `MAPM` files with another name (none of the PKF/PKS files of the scene folders has one). They are in the same space as the cutscenes of the file: e.g. Iwao and Lan Di fight inside the dojo in the cutscene 18, and the characters of the cutscenes are those of the `CHARA.CHRT` scripts of the pairs (`SORY`, Lan Di, is the `KOK_M` of the pair 18–19).
+
+### Motions and characters
+
+The cutscenes of a map play the motions ([MOTN](MOTN)) of the map, as the [AUTH](AUTH) files of a PKS named as a map (see [Motions of the maps](MOTN#motions-of-the-maps)): the `m_*.bin` files of the folder of the map (e.g. `scene/03/nbik/m_01bike.bin`), the MOTN files of the [PKS](PKS) files of the folder of the map (e.g. `M_01JA` of `scene/01/jomo/common01.pks`, `M_0605` of `scene/01/op02/shd2.pks`), or the [common motions](MOTN#common-motions) for the small IDs. Of the 450 motions played by the cutscenes (each motion counted once per cutscene, with the last frame played by its commands), 447 are found with that length: 260 in the `m_*.bin` files, 172 in the PKS files of the map (`jomo`, `op02`, `tatq`, `scene/03/arar`, `dxms`) and 15 in the common motions. The other three are `0x1913` in `scene/01/op00`, `0x1004` in `scene/01/yq14` (the same ID that is missing in `scene/01/d000/yq14.pks`) and `0x1CB1` in `scene/02/jomo`.
 
 ## DYNA — Unknown
 

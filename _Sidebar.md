@@ -13,6 +13,7 @@
 
 **Maps**
 - [MAPINFO](MAPINFO)
+- [SCN](SCN)
 
 **Scripts**
 - [CHRT](CHRT)
@@ -35,6 +36,7 @@
 - [PVR](PVR)
 - [SPR](SPR)
 - [GZ](GZ)
+- [DDS](DDS)
 
 **Fonts**
 - [FON](FON)
