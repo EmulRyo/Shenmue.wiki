@@ -52,7 +52,7 @@ Counts are the number of files (of 136) that contain the chunk.
 | `MAPT` | 93    | 0xC           | [Single value](#single-value-chunks) |
 | `LSCN` | 86    | 8             | Empty |
 | `DIRT` | 86    | 0xC           | [Single value](#single-value-chunks) |
-| `FOG ` | 80    | 0x58 or 0xA8  | [Fog and background](#fog--fog) |
+| `FOG ` | 78    | 0x58 or 0xA8  | [Fog and background](#fog--fog) |
 | `SCRL` | 62    | 0xC           | [Single value](#single-value-chunks) |
 | `SCEX` | 22    | 8–0x48BC4     | [Cutscenes](#scex--cutscenes) |
 | `CMPS` | 17    | 8             | Empty |
@@ -69,7 +69,7 @@ The empty chunks (`ATTR`, `REGD`, `LSCN`, `CMPS`, `MVTR`, `HGML`) have no data: 
 
 ## SCN3 — Scene program
 
-The program of the map. In 119 files it is **native SH-4 machine code** (the CPU of the Dreamcast): version `0x20000`. In the other 17 (`scene/01/0000`, `betd`, `jd99`, `mf99`...) it is a bytecode: version `0x100`. All the offsets are relative to the start of the chunk. The `scenario/` folder has the program of every map as a bytecode, in a separate [SCN](SCN) file.
+The program of the map. In 119 files it is **native SH-4 machine code** (the CPU of the Dreamcast): version `0x20000`. In the other 17 (`scene/01/0000`, `betd`, `jd99`, `mf99`...) it is a [bytecode](SCN#bytecode): version `0x100`. All the offsets are relative to the start of the chunk. The `scenario/` folder has the program of every map as a bytecode, in a separate [SCN](SCN) file.
 
 | Offset | Size | Type   | Name        | Description |
 |-------:|-----:|--------|-------------|-------------|
@@ -78,7 +78,7 @@ The program of the map. In 119 files it is **native SH-4 machine code** (the CPU
 | 0x0C   | 4    | uint32 | `entry`     | Entry point. In version `0x20000` the code there always starts with `E6 2D` (`mov.l r14,@-r13`). In version `0x100` it can be an odd offset (`0x30`, `0xCC5`, `0x3C62`...) |
 | 0x10   | 4    | uint32 | `dataStart` | Start of the data that follows the code |
 | 0x14   | 4    | uint32 | `end`       | End of the data. In version `0x20000`, the size of the chunk; in version `0x100`, the size of the chunk minus 8 (16 of 17 files) |
-| 0x18   | 4    | uint32 | `unknown`   | Unknown: 0 to `0x8F4` |
+| 0x18   | 4    | uint32 | `variables` | Size of the variables of the program, an area of the game (see [Context and calls](#context-and-calls)): 0 to `0xF50`, 0 in 11 files |
 | 0x1C   | 4    | uint32 | —           | Always 0 |
 | 0x20   | 4    | uint32 | `codeStart` | Start of the code. Always `0x30` |
 | 0x24   | 4    | uint32 | `unknown`   | Version `0x100`: same as `end`. Version `0x20000`: 0 |
@@ -88,6 +88,155 @@ The program of the map. In 119 files it is **native SH-4 machine code** (the CPU
 | `end`  | —    | —      | relocations | Version `0x100` only: list of [relocations](SCN#relocations), ended by 8 null bytes. Only `scene/03/door` has entries (49); the other 16 chunks have only the 8 null bytes |
 
 The data of 129 files contains the values `20.0, 800.0, 1.0, 0xFFFFFFFF`, the same as the default [fog](#fog--fog).
+
+### SH-4 code
+
+In version `0x20000` the code, from `codeStart` to `dataStart`, is a list of functions, each one followed by its literals. It uses the SH-4 instruction set of the SH7750 with its FPU, but no privileged instruction (no `ldc` to `SR`, `rte`, `sleep`...).
+
+- **Code at `codeStart`:** in all 119 files, a routine that starts saving `r8`, `r9`, `r10`, `r13`, `r14` and `pr` on the stack `r15` (`86 2F 96 2F A6 2F D6 2F E6 2F 22 4F`).
+- **Functions:** the other 23,864 functions start with `mov.l r14,@-r13` and `sts.l pr,@-r13` (`E6 2D 22 4D`), followed by `add #-n,r13` and `mov r13,r14`: they use `r13` as their stack and `r14` as their frame pointer. They end with `lds.l @r13+,pr`, `rts` and, in its delay slot, `mov.l @r13+,r14` (`26 4D 0B 00 D6 6E`, also found 23,864 times). The entry point (`entry`) is one of them.
+- **Position-independent code:** the calls between the functions of the program are `bsrf Rn` (or `bsr` for the near ones), and the long jumps inside a function are `braf Rn` (268,755 in the 119 files). `Rn` is loaded just before with `mov.l @(disp,PC),Rn`: the target is the address of the `braf`/`bsrf` + 4 + that literal (e.g. `D1 02 23 01 09 00`: `mov.l`, `braf r1`, `nop`, with its literal two words after).
+- **Calls outside the program:** `jsr @Rn` (323,828), through the function pointers of a context (see [Context and calls](#context-and-calls)).
+- **Literals:** each `mov.w`/`mov.l @(disp,PC)` reads a 16- or 32-bit literal placed after an unconditional branch (`rts`, `bra`, `braf`), aligned to its size with `00 00` or `09 00` (`nop`). Some literals are not read by any instruction.
+
+Following the flow from `codeStart`, the entry point and every function that starts with the prologue, 84% of the words are instructions (8,951,779), 14.6% literals (1,558,416) and 1.3% are not reached. The rest are alignment words, unused literals, dead code left after branches (e.g. an epilogue after a `braf`), and code reached only through an address: in `scene/01/d000` the routine at `0x64`, whose address the code at `codeStart` loads with `mova`. The branches and literals never leave the code, the delay slots never hold a branch, and no word is both an instruction and a literal.
+
+### Context and calls
+
+The program runs as a coroutine of the game. The code from `0x30` to `0x73` is the same in the 119 files:
+
+- **Resume (`0x30`):** called with `r5` pointing to a context and `r6` to a state of 3 words (address to run, `r13` and `r14`). It keeps the context in `r8`, stores `r4` at `ctx+0x34`, `r6` at `ctx+0x38` and the address of the yield routine (`0x64`, loaded with `mova`) at `ctx+0x3C`, loads `r9` and `r10` from `ctx+0x0C` and `ctx+0x10`, and calls the address of the state with its `r13` and `r14`. When that call returns, it returns 0.
+- **Yield (`0x64`):** saves `pr` (the return address), `r13`, `r14` and `r0` in the state (`ctx+0x38`, words 0, 1, 2 and 3), and returns from the resume code with the state. The next resume continues after the call to the yield.
+
+No function writes `r8`, `r9` or `r10`: in the whole program they hold the context, `ctx[0x0C]` and `ctx[0x10]`. `r9` is the base of the variables of the program, an area of the game whose size is the field `variables` (0x18) of the header: the offsets added to `r9` (e.g. `mov #120,r4` and `add r9,r4` before a `mov.b r5,@r4`) are below that size in the 119 files, within 16 bytes of it in 106. They are the same variables as those of the [bytecode](SCN#bytecode) of the map (e.g. `r9 + 0x78` and the variable `0x78` of `act01_d000.scn`). The use of `r10` is unknown.
+
+| Context | Use |
+|---------|-----|
+| `0x04`  | Base of the data. A string or a table of the data is `ctx[0x04]` + an offset loaded from a literal (52,363 literals in the 119 files), e.g. the paths and file names passed to the game |
+| `0x0C`  | Base of the variables of the program, loaded in `r9` |
+| `0x10`  | Loaded in `r10`: unknown |
+| `0x14`, `0x18`, `0x1C` | Functions, 1,446 calls |
+| `0x28`  | Function of the game: 255,148 calls (see [Functions of the game](#functions-of-the-game)) |
+| `0x2C`  | Function with an ID: 31,569 calls, 12 IDs from 0 to `0x13` (ID 0 in 30,583) |
+| `0x30`  | Function with an ID: 3,431 calls, IDs 0 to 6 |
+| `0x34`  | `r4` of the resume, passed in `r4` to the functions of `0x1C`, `0x28`, `0x2C` and `0x30` (not to those of `0x14` and `0x18`; checked in `scene/01/d000`) |
+| `0x38`  | State of the coroutine |
+| `0x3C`  | Yield: 32,115 calls |
+
+A call to the game pushes its arguments on the stack `r13` (`mov.l Rn,@-r13`), loads the ID of the function in `r5` (`mov #imm,r5` or a literal), `ctx[0x34]` in `r4` and the function in `r0`, and passes the stack in `r6` in the delay slot of the `jsr`. The function reads the arguments from that stack, from its top: the first argument is the last one pushed. After the call, `add #n,r13` drops the `n / 4` arguments. For example, in `scene/01/d000`, a call with the arguments `0, 4, "seqdata1.bin", "D0W0"`:
+
+```
+mov.l  r4,@-r13         ; argument 3: ctx[0x04] + offset of "D0W0"
+mov.l  r5,@-r13         ; argument 2: ctx[0x04] + offset of "seqdata1.bin"
+mov.l  r6,@-r13         ; argument 1: 4
+mov.l  r7,@-r13         ; argument 0: 0
+mov.l  @(disp,pc),r5    ; ID 0x13E
+mov.l  @(0x28,r8),r0
+mov.l  @(0x34,r8),r4
+jsr    @r0
+mov    r13,r6
+add    #16,r13          ; 4 arguments
+```
+
+The ID is always a constant: 329 different IDs, from 0 to `0x1CC`. 59 of them are called with different numbers of arguments; for 51 of those the number depends only on the first argument, always a constant, e.g. `0x166` takes 1, 2, 3 or more arguments depending on it (29 different values). The functions of the program call each other with the same convention (`bsrf` instead of the `jsr`): 43,591 calls. 11,672 of the 23,983 functions are not called by any `bsr`/`bsrf`.
+
+The code also passes the address of the [door table](#door-table) (`ctx[0x04]` + offset) to a function of the program: it is the only reference to the table in 93 of the 96 SH-4 programs that have one. In the three `jomo`, other records of the data also point to the names of the door models (6 references).
+
+### Functions of the game
+
+The ID of a call to `ctx[0x28]` is the index of a table of 461 functions of the game (IDs 0 to `0x1CC`), at `0x0C2A90A8` in `1ST_READ.BIN` of the PAL version (v1.001). The function of `ctx[0x28]` (`0x0C0BB30C`) clears the result, calls the function of the table with `r4` of the call and the stack of the arguments, and returns the result. In the game, the context is part of a work area of 0x25EC bytes (ID `SCNW`): it starts at its byte 0x28. Only `0x76`, `0x77` and `0x125` have no function, and the 119 programs call 342 of the IDs, all of them with a function (347 with the [bytecode](SCN#bytecode) of the SCN files).
+
+The functions with a known meaning (*probably*: inferred from the values passed by the programs):
+
+| ID      | Name           | Calls  | Arguments | Description |
+|---------|----------------|-------:|-----------|-------------|
+| `0x000` | Print          | 8,736  | 1 to 5, 17 | Debug message: `printf` with the format in argument 0 (e.g. `"POS POS_RYOU_0 = %f, %f, %f.\n"`) |
+| `0x002` | StartThread    | 8,159  | 2 to 9, 11 | Starts a thread of the program (a structure `SCNT`): the function in argument 0, the number of its arguments in argument 1, then those arguments. Returns the thread |
+| `0x003` | KillThread     | 2,419  | 1 | Ends the thread of argument 0 (0: the current one). Returns 1 if it was running |
+| `0x006` | DebugText      | 133    | 3, 4, 6 | Draws a debug text when a debug flag of the game is set: a column and a row (arguments 0 and 1), a `printf` format (e.g. `"Volume = %3d"`) and its values |
+| `0x009` | FloatMath      | 7,790  | 2, 3 | Operation on floats chosen by argument 0 (comparisons, conversions, differences of vectors) |
+| `0x011` | MapCamera      | 3,108  | 3 | Shows the camera of the [ECAM](#ecam--cameras) chunk whose ID is argument 0 as a number (2019 for the camera `2019`), through the camera controller of the game. Arguments 1 and 2 are two [character IDs](#character-ids) or 0: the [relative cameras](#cameras-near-the-origin) are shown with a character |
+| `0x018` | SetPosition    | 4,689  | 3 | Sets the position of the character of ID argument 0 (the word 0x08 of the character, as `Position` of the [CHRT](CHRT) scripts) from the vector of 3 floats pointed by argument 2. Argument 1 has flags: `0x20000000`, `0x10000000` and `0x08000000` select X, Y and Z (`0x38000000`: the three), `0x80000000` adds the vector to the position, and `0x40000000` uses another space |
+| `0x019` | GetPosition    | 6,892  | 4 | Copies to the vector pointed by argument 2 the position of the character of ID argument 0 (argument 1: -1) or of its node of argument 1. Argument 3 has flags, `0x40000000` as for SetPosition |
+| `0x01C` | GetAngle       | 2,878  | 3 | Copies to the vector pointed by argument 1 the angles of the character of ID argument 0 (the words 0x14 to 0x1C, as `Angle` of the CHRT scripts), each one masked with `0xFFFF` |
+| `0x01D` | SetAngle       | 3,519  | 4 | Sets the angles of the character of ID argument 0 from the vector pointed by argument 2, with the flags of SetPosition in argument 1 (`0x38000000`: the three angles, `0x10000000`: only Y, the direction it faces) |
+| `0x01E` | TurnTowards    | 58     | 4 | Computes the direction from the position of the character of ID argument 0 to the point pointed by argument 2, and sets it as SetAngle does, with the flags of argument 1 |
+| `0x01F` | CharacterDisplay | 8,123 | 2 | The display flag of the character of ID argument 0, the one that the flag `DISP` of the CHRT scripts sets: argument 1 equal to 1 sets it, 2 clears it, 0 returns it |
+| `0x028` | PlayMotion     | 4,627  | 7 | Plays a motion on the character of ID argument 0 through its motion module (ID `MOTM`): argument 1 is the motion ID (e.g. 724), arguments 2 to 4 floats (usually -1), argument 5 the speed (usually 1.0) |
+| `0x029` | MotionEnded    | 1,853  | 1 | Returns a bit of the motion module of the character of ID argument 0 that PlayMotion clears: the programs wait for it after a motion |
+| `0x02E` | Fade           | 2,915  | 1, 9 | *Probably* a fade of the screen: a duration and two colors (red, green, blue, alpha). With -1, returns its state |
+| `0x04D` | CharacterKill  | 241    | 2 | Calls on the character of ID argument 0 the function of the flag `KILL` of the CHRT scripts, with argument 1 (always 1) |
+| `0x04E` | MotionSpeed    | 1,944  | 2 | *Probably* the speed of the motions of the character of ID argument 0: the float of argument 1 (1.0, 1.3...) in the field that PlayMotion sets from its argument 5 |
+| `0x050` | Cutscene       | 1,465  | 1 to 3 | Plays the cutscene of a slot of the [table of cutscenes](#table-of-cutscenes) (argument 0, 0 to 69). Negative values of argument 0 are other operations: -1 returns the state of the cutscene being played (the programs wait while it isn't 0), -4 and -5 set and clear a flag of it, -6 stops it, -8 returns a flag of the slot of argument 1 and -12 sets it to argument 2 |
+| `0x051` | GameFlags      | 7,554  | 1 to 3 | [Flags of the game](#flags-of-the-game), the operation in argument 0: 11 returns the flag of argument 1 (0 to 1023) and 12 sets it to argument 2; 15 returns the byte of argument 1 (0 to 31) and 16 sets it; 13 and 14 the same for 64 other flags. Other values of argument 0 are other operations |
+| `0x059` | GetDate        | 784    | 1 | Copies the date and the hour of the game to the 7 bytes pointed by argument 0: the year minus 1900 (86 for 1986), the month, the day, the day of the week, the hour, the minute and the second. See [Date, weather and variants of the map](#date-weather-and-variants-of-the-map) |
+| `0x06C` | SoundCommand   | 6,031  | 3 | *Probably* a command to the sound driver: argument 0 is a command in the style of MIDI (its high nibble selects the function), arguments 1 and 2 a channel and a value (masked with `0x7F`) |
+| `0x06D` | PlayVoice      | 14,339 | 1 | *Probably* plays the voice clip named in argument 0 (e.g. `"SY11A006"`) |
+| `0x084` | LoadMotionBank | 258    | 3 | Loads a [motion](MOTN) file `m_*.bin` (argument 2, e.g. `"M_TPIN.BIN"`) from `scene/NN/<folder>`, `NN` being argument 0 and the folder the 4-character ID of argument 1 (`'FREE'`, `'D000'`...); `"M_MOBJ.BIN"` and `"M_MDOR.BIN"` are loaded from `misc` |
+| `0x098` | MapModelDisplay | 1,206 | 2 | Shows (argument 1: 1) or hides (0) the MAP model of the slot of argument 0, in a table of 32 slots of 0x60 bytes (`0x0C21E328`): slot 0 is `MAP.MT5` and slot `n` is `MAPnn.MT5`. Returns the previous value |
+| `0x09A` | ArrayAccess    | 37,378 | 3, 4 | One of 18 operations (argument 1) on the element of argument 2 of the array of argument 0, of bytes, halfwords or words |
+| `0x0A8` | CharacterActive | 2,944 | 2 | Wakes (argument 1: 1) or puts to sleep (0) the character whose ID is argument 0 (e.g. `'AKIR'`, see [Character IDs](#character-ids)): it sets or clears the bit `0x04` of the word `0x5C` of the character, as the flag `SLEEP` of the [CHRT](CHRT) scripts clears it, and makes the same two other calls as that flag |
+| `0x0B2` | VoicePlaying   | 10,502 | 1 | Returns 1 while the voice of argument 0 (the value returned by PlayVoice) is playing, or with 0 while any of the 2 voices is: the programs wait after PlayVoice until it returns 0 |
+| `0x0B4` | ScrollSprite   | 106    | 2 to 4 | *Probably* the sprites of the scrolls: with argument 0 equal to 0, loads the SPR file of argument 2 (e.g. `"SCROLL00.SPR"`, `sprite/scroll00.spr`) from the folder of argument 1 (`"sprite"`) |
+| `0x0CA` | VoiceArchive   | 1,312  | 2 | *Probably* opens (argument 0: 1) or closes (0) the archive of voices of argument 1 (e.g. `"E1032"`) |
+| `0x0DD` | LoadHmotFile   | 70     | 3 | Loads a `HMOT_*.BIN` file (argument 2, e.g. `"HMOT_CAN.BIN"`) of the loaded package of argument 1, or else from `scene/NN/<folder>` as LoadMotionBank (e.g. `scene/01/d000/hmot_can.bin`) |
+| `0x0F3` | SoundBanks     | 77     | 8 | *Probably* the [sound banks](#sndd--sound-banks) of the 8 slots at once, a name per argument (e.g. `"system1.snd"`, `"amb022.snd"`), `"FREE"` to empty a slot and 0 to keep it |
+| `0x12C` | DebugMessage   | 361    | 1, 2 | Does nothing in this version: the programs pass it error messages (e.g. `"Don't make BOX Buffer!!\n"`) |
+| `0x13C` | Package        | 1,875  | 2 to 5 | The packages ([PKF](PKF)/[PKS](PKS) pairs), in a table of 32 loaded ones, the operation in arguments 0 and 1. `(0, 0, folder, name)` starts loading the package (e.g. `"scene/01/JOMO"`, `"COMMON01"`: the `PKF` or `PKS` extension is added), and returns 0 if it is already loaded; `(0, 2)` returns the state of the loading (the programs wait while it isn't 0); `(0, 5, name)` returns 1 if the package is loaded; `(0, 6, name)` frees it; `(0, 8, afs, entry, entry)` loads the PKF and PKS of two entries of an [AFS](AFS) (`OP99.afs` in `scene/01/op00`). `(2, 2, name)` and `(2, 3, name)` also take a package by name |
+| `0x13E` | SequenceData   | 584    | 2, 4 | Loads a cutscene in a slot of the [table of cutscenes](#table-of-cutscenes) (argument 1, 0 to 69): with argument 0 equal to 0, the [AUTH](AUTH) file named in argument 2 (`"seqdata1.bin"` is `SEQDATA1.AUTH`) of the package of argument 3 (`"D0W0"`: `d0w0.pks` of the folder of the map) |
+| `0x16D` | SoundBank      | 1,372  | 4 | Sound banks in slots: with argument 0 equal to 0, loads the bank of argument 2 (or `"FREE"`) in the slot of argument 1 |
+| `0x176` | Weather        | 208    | 2, 4 to 7 | The weather of the game ([WEATHER](WEATHER)), the operation in argument 0: 12 returns the `events` of the `FCAS` chunk of the current date with argument 1 equal to 0, whether one of their bits 0 to 3 is set with 2 to 5, and whether the day has no event with 1; 11 returns the low byte of the `FCAS` entry of a date (arguments 1 to 3: year, month, day). The operations 4 to 10 take a date (arguments 1 to 5: year, month, day, hour, minute) and *probably* return values of the curves of the clouds, the rain and the snow (10 returns 3, 2, 1 or 0 from three of them) |
+| `0x193` | LoadingScreen  | 387    | 2 | *Probably* the loading screen (its code uses `LOADNUM.GZ`, `LSCN` and the `sprite` folder): argument 0 equal to 1 shows it, 0 and 2 another operation, with a map ID in argument 1 for 2 |
+
+The function of `ctx[0x2C]` (`0x0C0BB318`) copies the arguments to the thread and calls `0x0C155DB4` with the ID; that of `ctx[0x30]` (`0x0C0BB32E`) calls `0x0C16110C`.
+
+The counts below are those of the 136 programs: the SH-4 code of the 119 maps, with the arguments that it computes in registers taken from the paired calls of the [bytecode](SCN#relation-with-the-scn3-chunk-of-the-map) of their SCN file, and the bytecode of the other 17. Only the calls whose arguments are constants or strings are counted; the values that the programs pass to the game through their own functions are counted apart (see [Values passed through functions](#values-passed-through-functions)).
+
+#### Character IDs
+
+The characters are named by their 4-character ID (`AKIR`, `YAMA`...), passed as a 32-bit constant: `'AKIR'` is `0x52494B41`, the bytes `A`, `K`, `I`, `R` in memory. 152 of the 461 functions of the game look up a character by such an ID: their code calls the function at `0x0C15413E`, which returns the character of an ID (or 0), directly or through another function. Those functions receive 49,180 IDs (letters, digits and `_`) as constants. Every one is in the files of its map, the `mapinfo.bin` or a PKF of its folder (the [CHRT](CHRT) scripts of the [CHRD](#chrd--characters) chunk and of the packages): 4,171 different IDs per map.
+
+In the game, the character of an ID is a structure with its position at 0x08 (3 floats), its angles at 0x14 (3 values, masked with `0xFFFF` by GetAngle) and flags at 0x5C (bit `0x04`: awake), set from the `Position`, `Angle` and `Flags` of its CHRT script; the functions of the game read and write them (SetPosition, GetAngle...). Its modules are found by an ID, e.g. `MOTM`, the motion module used by PlayMotion.
+
+Among them, `0x0A8` (CharacterActive) wakes 1,025 times and puts to sleep 1,445 times a character given by a constant, e.g. `scene/01/d000` wakes 22 different characters and puts 30 to sleep.
+
+#### Table of cutscenes
+
+The game has a table of 70 cutscenes of 0x14 bytes (at `0x0C224178`), used by `0x050` (Cutscene), which plays the cutscene of a slot, and `0x13E` (SequenceData), which loads one in a slot. The [TRCK](#scex--cutscenes) chunk `n` of the `SCEX` chunk of the map is the cutscene of the slot `n`: `scene/01/op00` plays the slots 0 to 46 of its 47 chunks, and the `jomo` programs load cutscenes in the slots 50 to 55 and 60 to 63, after their 49 chunks.
+
+The programs play a constant slot 333 times: 176 times a `TRCK` chunk of the map, 94 times a slot loaded by the same program with constant arguments. The other 63 are in maps without `TRCK` chunks whose program loads the slot with arguments computed at run time (e.g. `jd00`, `jhd0`, `ju00`).
+
+They load 204 cutscenes with constant arguments, in 26 maps. The file is an [AUTH](AUTH) file of a package of the folder of the map: `"seqdata1.bin"` of `"D0W0"` is the file `SEQDATA1` of type `AUTH` of `d0w0.pks` (184 of them are found). When argument 3 is a folder (`"SCENE/01/DNOZ"`), the file is in that folder with its name (`scene/01/dnoz/seqdata2.bin`, which starts with its `TRCK` chunk header). E.g. `scene/01/d000` loads `seqdata1.bin` to `seqdataC.bin` of `D0W0` in the slots 4 to 15 (`SEQDATA1`, in the slot 4, has the characters `AKIR`, `YAMA` and `COP_`: 3320 frames, 92 commands), and *probably* plays them with slots computed at run time (its constant slots are 0 and 1). The 20 that aren't found are packages of other discs (`KKYA` to `KKYF` of `jomo` aren't in every scene folder) and files missing from `scene/02/ms08`.
+
+#### Flags of the game
+
+`0x051` (GameFlags) reads and writes the flags of the game: 1024 flags, the bits of 128 bytes at `0x0C225AE8` in `1ST_READ.BIN` (operations 11 and 12), and 32 byte values just after them, at `0x0C225B68` (operations 15 and 16); 64 other flags are just before (`0x0C225AE0`, operations 13 and 14). The bytecode of the SCN files reads a flag of constant number 4,346 times and sets one 1,951 times (flags 5 to 1023), and reads and sets the bytes 3 to 31 (104 and 150 times). E.g. a function of the vending machines of `scene/01/d000` prints `"vendmachine exit is EV_STOP\n"` when the flag 800 is 1, and clears it.
+
+With the values passed through functions of the programs (see below), the 136 programs read a flag 4,529 times and set one 1,951 times (1,665 times to 1, 286 to 0), and read a byte 123 times and set one 150 times. The programs of 121 maps use 405 different flags: 344 are read and 398 set, 354 are used by more than one map, and 121 are read by a map that doesn't set them but set by another one. Some are read by almost every map: the flags 390, 395, 525, 530, 970, 1014, 1015 and 1019 are read by the programs of 101 maps.
+
+#### Values passed through functions
+
+Many calls to the game take their arguments from the parameters of the function of the program that makes them: in the [bytecode](SCN#push-0x400x7f), the parameters are pushed with the push operations 12 to 15 (relative to `fp`), the first one at `fp + 8` and the next ones every 4 bytes. The values are then given by the calls of the program to that function, or to the functions that call it with their own parameters. E.g. `scene/01/dcbn` loads its packages with a function `f(folder, name)` that calls another one with the same parameters, which starts the loading with `0x13C` (`0, 0, folder, name`); it calls `f` with `"/scene/01/DCBN/"` and `"DCB0"` to `"DCB4"`, the [packages that share their character IDs](#characters-of-the-other-packages).
+
+Following the calls up to 6 functions back, the 136 programs give in this way 173 more packages (171 found in their folder), 431 more cutscenes played, 420 more characters woken and 191 put to sleep, 1,975 more cameras shown (all of them in the `ECAM` chunk of the map; 800 more relative cameras with a character) and 42 more sound banks. With them: 374 packages loaded (350 found), 764 cutscenes played (672 of them a `TRCK` chunk of the map or a slot loaded by the same program), 1,445 characters woken and 1,636 put to sleep, 4,986 cameras shown (4,982 in the `ECAM` chunk).
+
+Other arguments are computed at run time, from the variables of the program, its local variables or tables of its data (e.g. a loop over a table of character IDs). Running the [bytecode](SCN#bytecode) of the 136 SCN files from their entry point and the threads they start with `0x002` (StartThread), with the functions of the game returning unknown values and both ways of the branches on them, gives the values of 704,420 arguments that are constants in the code (all of them equal) and some computed ones: 122 more characters woken and 177 put to sleep, 46 more cameras (all of them in the `ECAM` chunk of the map), 131 byte values of the game set and 6 sound banks. Every character ID found in this way is in the files of its map.
+
+#### Packages loaded
+
+The programs start loading a package with constant arguments 201 times (`0x13C` with `0, 0, folder, name`). The folder is a scene folder with the case of the program (`"scene/01/JOMO"`, `"/scene/01/D000/"`), and 179 of the packages are PKF or PKS files of it. The others are packages of other discs (e.g. `NINJIN` and `HOUMON` of `jomo`), `DUMY` of `/scene/01/D000/pack/` and `ALLMAP` of `scene/03/m3fb`. Many programs load their packages through functions of their own (see below) or with names computed at run time.
+
+#### Date, weather and variants of the map
+
+The programs show their map as it is at the date and the hour of the game. They read them with `0x059` (GetDate), called by 117 of the 136 programs, and the events of the day with the operation 12 of `0x176` (Weather): the bits of the `FCAS` chunk of [WEATHER](WEATHER), snow on the ground (bit 1, argument 3), Christmas (bit 2, argument 4) and New Year (bit 3, argument 5), or all of them (argument 0). The bytecode of 23 programs of 12 maps asks for them 69 times (`d000`, `dnoz`, `dxms`, `jd00`, `jhd0`, `ju00`, `m3fb`, `ma00`, `mend`, `mfsy`, `mksg`, `ydma`): 34 times for the snow, 4 for Christmas, 10 for New Year, 16 for the bit 0, which no day sets (`mfsy`, `mksg`, `m3fb`, `ma00`), and 5 with argument 0 (`jhd0`, which tests the bit 1 of the result, or compares it with 2).
+
+With them, they choose:
+
+- **Packages of variants of the map**, loaded with `0x13C`. Their [MT5](MT5) models are MAP models that continue the numbers of those of the base package `mpk00`. `jd00` (Sakuragaoka) loads `MAPY` with snow on the ground and `MAPN` otherwise, and also `MAPS` on New Year: `mpk00` has `MAP.MT5` to `MAP07.MT5`, `mapn` `MAP08` and `MAP10`, `mapy` `MAP09`, `MAP11` and `MAP12` (the same places with snow) and `maps` `MAP13`. `ju00` (Yamanose) does the same with `MAPZ` instead of `MAPY`. `jhd0` (the Hazuki residence) loads `MPSN` with snow on the ground and `MPSU` otherwise. `d000` (Dobuita) loads `MAP1` with snow and `MAP0` otherwise, then `MAP3` on New Year or `MAP2` at Christmas (`map0.pks` has `MAP23.MT5`, `map2.pks` `MAP25.MT5`).
+- **MAP models**, shown and hidden with `0x098` (MapModelDisplay), 1,206 times in the SH-4 code. `dnoz` shows the slots 9, 11 and 12 instead of 8 and 10 with snow on the ground, `ydma` the slots 3, 5, 6 and 10 instead of 2, 4 and 9, and `dxms` shows the slot 14, or 15 with snow on the ground, and also 16 at Christmas and 17 on New Year. `d000` also follows the hour, with a function `f(h1, m1, h2, m2)` that tests whether the hour is between two times (the hours below 6 count as 24 to 29): it shows the slot 17 instead of 20 and 8 instead of 11 from 8:30 to 18:30, 10 instead of 12 from 10:00 to 21:00, 21 and 22 instead of 18 and 19 from 19:00 to 23:00 and 23:30, hides 13 and 14 from 8:30 to 17:00 and 19:00, and shows the slots 2 and 6 by day and 3 and 7 from 19:00 to 6:59. `betd` (the Hazuki residence for the bad ending) hides the slots 4 to 10 when it starts, among them `map04.mt5`, the ground of `map03.mt5` with snow, and the slots 0 to 3 at the end of its cutscene.
+- Other variants by the date itself: `dcbn` loads one of its packages `DCB0` to `DCB4` each week, `((days since 30 November) + 1) / 7 % 5` (from the month and the day of GetDate), and `mkyu` one of `MKY0` to `MKY4` (the same ones at the dates below, *probably* in the same way).
+
+Running the [bytecode](SCN#bytecode) of the 136 SCN files with the date known (GetDate and the operation 12 of Weather giving it, at 4 dates from 3 December 1986 to 1 January 1987 at 12:00, and at 23:00), the loads of the packages finishing at once, and the display of each slot taken when the threads of the program first yield (their first frame): 23 programs show or hide MAP models when they start, and 25 change their models or their packages with the date or the hour.
 
 ### Strings of the code
 
@@ -226,6 +375,8 @@ The values of the transitions depend on bit `0x200` (see [Cameras near the origi
 
 Bit `0x200` (almost always together with bit `0x2000`) is set in many cameras whose values stay near the origin, even in maps whose other cameras are 100 or more units away. In the maps with a camera beyond 30 units, 985 of the 1200 cameras with bit `0x200` stay within 5 units of the origin, against 24 of the 1087 cameras without it. Those positions are *probably* relative to a character or an object, not to the map. Cameras `0150` to `0152` of the shops are an example: their targets are about 0.25 units from the origin, with a field of view of 15 (a close-up). The 13 files that have them (`dbhb`, `dgct`, `dsli`, `mfsy` and `mkyu`) are the bars with a jukebox, and their [scene program](#scn3--scene-program) contains the strings `JBOX` and `JCNT`: they are *probably* the cameras of the jukebox, relative to it or to Ryo in front of it. Its position isn't in the chunks of the file but in a CHRT script of the map folder (see [Jukebox](#jukebox)); only `scene/03/m3fb` and `scene/03/ma00` also contain `JBOX`, without these cameras.
 
+The [scene program](#functions-of-the-game) shows the cameras with the function `0x011` (MapCamera), the camera ID as a number and two character IDs or 0. Its 3,011 calls with a constant ID show 2,056 of the 4,924 cameras (the other 4 show the camera 0 of `scene/03/mfsy`, which has none). The relative cameras are shown with a character: 963 of the 1,139 calls that show a camera with bit `0x200` give a constant character ID (e.g. `AKIR`, Ryo, for the camera `2900` of `scene/01/d000`; `TBOX` for the cameras `6228` to `6234` of `jd00`), most of the others an ID computed at run time, while only 111 of the 1,868 calls for the other cameras give one. The jukebox camera `0152` of `dbhb` and `dgct` is shown with `D_TE`, a character of the scripts of the jukebox.
+
 ## LGHT — Lights
 
 The chunk contains 1 to 17 inner `LGHT` chunks (74 files have one, 26 have two), one after the other. One file (`scene/03/mb9q`) has bytes `0xFF` after its inner chunks, up to the end of the outer chunk. Most of the values of the lights are **half floats** (IEEE 754 binary16).
@@ -341,7 +492,7 @@ A list of commands that end with a 0. The commands load the [SND](SND) sound ban
 
 ## FOG — Fog
 
-Contains one set (78 files) or two sets (2 files, size `0xA8`) of three chunks `DEMO`, `FOG ` and `BACK`, each one with a [chunk header](#chunk-header-8-bytes).
+Contains one set (78 chunks) or two sets (2 chunks, size `0xA8`: `scene/02/mksg` and `scene/03/mfbt`) of three chunks `DEMO`, `FOG ` and `BACK`, each one with a [chunk header](#chunk-header-8-bytes). The 80 `FOG ` chunks are in 78 files: `daza` of `scene/01` and `scene/02` have two identical `FOG ` chunks of 0x58 bytes.
 
 | Chunk  | Size | Data | Description |
 |--------|-----:|------|-------------|
@@ -370,6 +521,8 @@ The game files have 259 `TRCK` chunks in 18 files, but 74 of them are empty: onl
 | `scene/03/arar` | 1 | 1 | 0 |
 
 The empty chunks are scattered among the others (e.g. `scene/01/jomo` starts with two empty chunks, then a cutscene, two empty chunks...).
+
+The chunk `n` is the cutscene of the slot `n` of the [table of cutscenes](#table-of-cutscenes) of the game, which the [scene program](#scn3--scene-program) plays by its number. The programs of the three `jomo` files play the same constant slots, some of them empty in some discs (e.g. 10 and 13, empty in `scene/01/jomo` and not in `scene/02/jomo`). The programs can also load other cutscenes, AUTH files of the packages of the map, in the slots of the table.
 
 ### The map of scene/01/op00
 
@@ -408,7 +561,7 @@ Chunks of 0xC bytes: the header and one 4-byte value.
 
 | Chunk  | Type   | Probable meaning | Description |
 |--------|--------|------------------|-------------|
-| `MAPR` | int32  | number of MAP models | 1 (97 files), -1 (19), 0 (6), or 2 to 22. In the 26 folders with loose `MAP.MT5`, `MAP01.MT5`, `MAP02.MT5`... models and no `mpk*.pkf` packages, *probably* the number of numbered models: equal to it in 17 (0 with only `MAP.MT5`, 11 in `betd`, 22 in `nbik`...), lower in 6 (12 of 13 in `dnoz`, 15 of 17 in `mbqc` and `mc5q`, 0 of 1 in `toki` of `scene/02`), and -1 in `jhd0` (1). -1 in the folders without map models (`yd01`, `op00`, `ms08`...) and in `jomo`. 1 in all the files with `MAPT` |
+| `MAPR` | int32  | number of MAP models | 1 (97 files), -1 (19), 0 (6), or 2 to 22. In the 26 folders with loose `MAP.MT5`, `MAP01.MT5`, `MAP02.MT5`... models and no `mpk*.pkf` packages, *probably* the number of numbered models: equal to it in 17 (0 with only `MAP.MT5`, 11 in `betd`, 22 in `nbik`...), lower in 6 (12 of 13 in `dnoz`, 15 of 17 in `mbqc` and `mc5q`, 0 of 1 in `toki` of `scene/02`), and -1 in `jhd0` (1). -1 in the folders without map models (`yd01`, `op00`, `ms08`...) and in `jomo`. 1 in all the files with `MAPT`. The number of a model is its slot for the function `0x098` of the game (MapModelDisplay), which shows or hides it: see [Date, weather and variants of the map](#date-weather-and-variants-of-the-map) |
 | `MAPT` | int32  | MAP Type | Always 1. Present in 93 of the 96 folders whose map models are in `mpk*.pkf` packages (all but the 3 `jomo`), and in no other |
 | `DIRT` | int32  | DIRecTion | *Probably* a direction in degrees: 0 to 343 (90, 220, 335, 260, 180...). The same in a map of every disc |
 | `SCRL` | int32  | SCRoLl | Unknown: -1 (57 files), 0, 1 or 23 |
