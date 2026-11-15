@@ -156,10 +156,11 @@ The functions with a known meaning (*probably*: inferred from the values passed 
 | `0x006` | DebugText      | 133    | 3, 4, 6 | Draws a debug text when a debug flag of the game is set: a column and a row (arguments 0 and 1), a `printf` format (e.g. `"Volume = %3d"`) and its values |
 | `0x009` | FloatMath      | 7,790  | 2, 3 | Operation on floats chosen by argument 0 (comparisons, conversions, differences of vectors) |
 | `0x011` | MapCamera      | 3,108  | 3 | Shows the camera of the [ECAM](#ecam--cameras) chunk whose ID is argument 0 as a number (2019 for the camera `2019`), through the camera controller of the game. Arguments 1 and 2 are two [character IDs](#character-ids) or 0: the [relative cameras](#cameras-near-the-origin) are shown with a character |
-| `0x018` | SetPosition    | 4,689  | 3 | Sets the position of the character of ID argument 0 (the word 0x08 of the character, as `Position` of the [CHRT](CHRT) scripts) from the vector of 3 floats pointed by argument 2. Argument 1 has flags: `0x20000000`, `0x10000000` and `0x08000000` select X, Y and Z (`0x38000000`: the three), `0x80000000` adds the vector to the position, and `0x40000000` uses another space |
+| `0x018` | SetPosition    | 4,689  | 3 | Sets the position of the character of ID argument 0 (the word 0x08 of the character, as `Position` of the [CHRT](CHRT) scripts) from the vector of 3 floats pointed by argument 2. Argument 1 has flags: `0x20000000`, `0x10000000` and `0x08000000` select X, Y and Z (`0x38000000`: the three), `0x80000000` adds the vector to the position, and `0x40000000` goes through the character of the word 0x04 of the character (*probably* the one it is attached to): when that word is 0, the values are the same as without it (GetPosition and GetAngle have the same flag) |
 | `0x019` | GetPosition    | 6,892  | 4 | Copies to the vector pointed by argument 2 the position of the character of ID argument 0 (argument 1: -1) or of its node of argument 1. Argument 3 has flags, `0x40000000` as for SetPosition |
+| `0x01B` | Detach         | 548    | 1 | Detaches the character of ID argument 0 from the character it was attached to with `0x0E6` (Attach): the game clears the attachment of its module `FIXO`. The character *probably* stays where it was (the programs read its position after it to move it from there) |
 | `0x01C` | GetAngle       | 2,878  | 3 | Copies to the vector pointed by argument 1 the angles of the character of ID argument 0 (the words 0x14 to 0x1C, as `Angle` of the CHRT scripts), each one masked with `0xFFFF` |
-| `0x01D` | SetAngle       | 3,519  | 4 | Sets the angles of the character of ID argument 0 from the vector pointed by argument 2, with the flags of SetPosition in argument 1 (`0x38000000`: the three angles, `0x10000000`: only Y, the direction it faces) |
+| `0x01D` | SetAngle       | 3,519  | 4 | Sets the angles of the character of ID argument 0 from the vector pointed by argument 2, with the flags of SetPosition in argument 1 (`0x38000000`: the three angles, `0x10000000`: only Y, the direction it faces). The angles are integers, `0x10000` = 360° (e.g. `0x2D92`, 64.08°, for the `Angle` 64.0833 of a CHRT script) |
 | `0x01E` | TurnTowards    | 58     | 4 | Computes the direction from the position of the character of ID argument 0 to the point pointed by argument 2, and sets it as SetAngle does, with the flags of argument 1 |
 | `0x01F` | CharacterDisplay | 8,123 | 2 | The display flag of the character of ID argument 0, the one that the flag `DISP` of the CHRT scripts sets: argument 1 equal to 1 sets it, 2 clears it, 0 returns it |
 | `0x028` | PlayMotion     | 4,627  | 7 | Plays a motion on the character of ID argument 0 through its motion module (ID `MOTM`): argument 1 is the motion ID (e.g. 724), arguments 2 to 4 floats (usually -1), argument 5 the speed (usually 1.0) |
@@ -170,7 +171,7 @@ The functions with a known meaning (*probably*: inferred from the values passed 
 | `0x050` | Cutscene       | 1,465  | 1 to 3 | Plays the cutscene of a slot of the [table of cutscenes](#table-of-cutscenes) (argument 0, 0 to 69). Negative values of argument 0 are other operations: -1 returns the state of the cutscene being played (the programs wait while it isn't 0), -4 and -5 set and clear a flag of it, -6 stops it, -8 returns a flag of the slot of argument 1 and -12 sets it to argument 2 |
 | `0x051` | GameFlags      | 7,554  | 1 to 3 | [Flags of the game](#flags-of-the-game), the operation in argument 0: 11 returns the flag of argument 1 (0 to 1023) and 12 sets it to argument 2; 15 returns the byte of argument 1 (0 to 31) and 16 sets it; 13 and 14 the same for 64 other flags. Other values of argument 0 are other operations |
 | `0x059` | GetDate        | 784    | 1 | Copies the date and the hour of the game to the 7 bytes pointed by argument 0: the year minus 1900 (86 for 1986), the month, the day, the day of the week, the hour, the minute and the second. See [Date, weather and variants of the map](#date-weather-and-variants-of-the-map) |
-| `0x06C` | SoundCommand   | 6,031  | 3 | *Probably* a command to the sound driver: argument 0 is a command in the style of MIDI (its high nibble selects the function), arguments 1 and 2 a channel and a value (masked with `0x7F`) |
+| `0x06C` | SoundCommand   | 6,031  | 3 | *Probably* a command to the sound driver: argument 0 is a command in the style of MIDI (its high nibble selects the function), arguments 1 and 2 a channel and a value (masked with `0x7F`). With arguments 1 and 2 equal to 0, the programs play the effect sequences of the sound bank of a cutscene, with the sound IDs of the [AUTH](AUTH#sound-bank) files (e.g. `0x1D04A9`, see [Code run with the cutscenes](#code-run-with-the-cutscenes)) |
 | `0x06D` | PlayVoice      | 14,339 | 1 | *Probably* plays the voice clip named in argument 0 (e.g. `"SY11A006"`) |
 | `0x084` | LoadMotionBank | 258    | 3 | Loads a [motion](MOTN) file `m_*.bin` (argument 2, e.g. `"M_TPIN.BIN"`) from `scene/NN/<folder>`, `NN` being argument 0 and the folder the 4-character ID of argument 1 (`'FREE'`, `'D000'`...); `"M_MOBJ.BIN"` and `"M_MDOR.BIN"` are loaded from `misc` |
 | `0x098` | MapModelDisplay | 1,206 | 2 | Shows (argument 1: 1) or hides (0) the MAP model of the slot of argument 0, in a table of 32 slots of 0x60 bytes (`0x0C21E328`): slot 0 is `MAP.MT5` and slot `n` is `MAPnn.MT5`. Returns the previous value |
@@ -178,6 +179,8 @@ The functions with a known meaning (*probably*: inferred from the values passed 
 | `0x0A8` | CharacterActive | 2,944 | 2 | Wakes (argument 1: 1) or puts to sleep (0) the character whose ID is argument 0 (e.g. `'AKIR'`, see [Character IDs](#character-ids)): it sets or clears the bit `0x04` of the word `0x5C` of the character, as the flag `SLEEP` of the [CHRT](CHRT) scripts clears it, and makes the same two other calls as that flag |
 | `0x0B2` | VoicePlaying   | 10,502 | 1 | Returns 1 while the voice of argument 0 (the value returned by PlayVoice) is playing, or with 0 while any of the 2 voices is: the programs wait after PlayVoice until it returns 0 |
 | `0x0B4` | ScrollSprite   | 106    | 2 to 4 | *Probably* the sprites of the scrolls: with argument 0 equal to 0, loads the SPR file of argument 2 (e.g. `"SCROLL00.SPR"`, `sprite/scroll00.spr`) from the folder of argument 1 (`"sprite"`) |
+| `0x0C9` | NodeTransform  | 9,117  | 5 | Moves a node of the model of the character of ID argument 0: the node whose `id` has argument 1 in its low 16 bits, searched in the tree of the [MT5](MT5#node-0x40-bytes) nodes of the model. Argument 4 is the operation: 0 sets the `position` of the node (3 floats) from the vector pointed by argument 2 and its `rotation` (3 integers, `0x10000` = 360°) from the vector pointed by argument 3, 1 adds the vectors to them, 2 copies them to the vectors, 3 sets the `scale` from the vector of argument 2. A vector at 0 leaves the value. See [Code run with the cutscenes](#code-run-with-the-cutscenes) |
+| `0x0E6` | Attach         | 862    | 5 | Attaches the character of ID argument 0 to the one of argument 1, at a bone of its skeleton (argument 2, see [bones of the attachments](#bones-of-the-attachments)), with a position (3 floats, argument 3) and angles (3 integers, `0x10000` = 360°, argument 4) relative to that bone, through the module `FIXO` of the character: it then follows the bone (e.g. a can in the hand). When the character to attach to has no motion module or no such bone, it is *probably* attached to the character itself (another mode of the attachment) |
 | `0x0CA` | VoiceArchive   | 1,312  | 2 | *Probably* opens (argument 0: 1) or closes (0) the archive of voices of argument 1 (e.g. `"E1032"`) |
 | `0x0DD` | LoadHmotFile   | 70     | 3 | Loads a `HMOT_*.BIN` file (argument 2, e.g. `"HMOT_CAN.BIN"`) of the loaded package of argument 1, or else from `scene/NN/<folder>` as LoadMotionBank (e.g. `scene/01/d000/hmot_can.bin`) |
 | `0x0F3` | SoundBanks     | 77     | 8 | *Probably* the [sound banks](#sndd--sound-banks) of the 8 slots at once, a name per argument (e.g. `"system1.snd"`, `"amb022.snd"`), `"FREE"` to empty a slot and 0 to keep it |
@@ -226,6 +229,8 @@ Other arguments are computed at run time, from the variables of the program, its
 
 The programs start loading a package with constant arguments 201 times (`0x13C` with `0, 0, folder, name`). The folder is a scene folder with the case of the program (`"scene/01/JOMO"`, `"/scene/01/D000/"`), and 179 of the packages are PKF or PKS files of it. The others are packages of other discs (e.g. `NINJIN` and `HOUMON` of `jomo`), `DUMY` of `/scene/01/D000/pack/` and `ALLMAP` of `scene/03/m3fb`. Many programs load their packages through functions of their own (see below) or with names computed at run time.
 
+Some packages hold a character that the program chooses at run time: a function of the program loads the package named by one of its parameters until the character named by another one exists (`0x13C` with `0, 0, folder, name`, then `0x166` with 1 and the character, every frame), and the program calls it with two variables, the character and the name. E.g. the vending machines of `scene/01/d000` load the can `CAN1` from the package of the drink chosen (see [code run with the cutscenes](#before-the-cutscene)).
+
 #### Date, weather and variants of the map
 
 The programs show their map as it is at the date and the hour of the game. They read them with `0x059` (GetDate), called by 117 of the 136 programs, and the events of the day with the operation 12 of `0x176` (Weather): the bits of the `FCAS` chunk of [WEATHER](WEATHER), snow on the ground (bit 1, argument 3), Christmas (bit 2, argument 4) and New Year (bit 3, argument 5), or all of them (argument 0). The bytecode of 23 programs of 12 maps asks for them 69 times (`d000`, `dnoz`, `dxms`, `jd00`, `jhd0`, `ju00`, `m3fb`, `ma00`, `mend`, `mfsy`, `mksg`, `ydma`): 34 times for the snow, 4 for Christmas, 10 for New Year, 16 for the bit 0, which no day sets (`mfsy`, `mksg`, `m3fb`, `ma00`), and 5 with argument 0 (`jhd0`, which tests the bit 1 of the result, or compares it with 2).
@@ -237,6 +242,108 @@ With them, they choose:
 - Other variants by the date itself: `dcbn` loads one of its packages `DCB0` to `DCB4` each week, `((days since 30 November) + 1) / 7 % 5` (from the month and the day of GetDate), and `mkyu` one of `MKY0` to `MKY4` (the same ones at the dates below, *probably* in the same way).
 
 Running the [bytecode](SCN#bytecode) of the 136 SCN files with the date known (GetDate and the operation 12 of Weather giving it, at 4 dates from 3 December 1986 to 1 January 1987 at 12:00, and at 23:00), the loads of the packages finishing at once, and the display of each slot taken when the threads of the program first yield (their first frame): 23 programs show or hide MAP models when they start, and 25 change their models or their packages with the date or the hour.
+
+#### Code run with the cutscenes
+
+The function of a program that plays a cutscene of the table goes on while the cutscene plays: after `0x050` with the slot, it loops once per frame, calling `0x050` with -1 (1 while the cutscene plays, 0 at its end) and waiting a frame (the service 0 of `ctx[0x2C]` with 1), and counts the frames. The count is the frame of the cutscene (0 at the call that plays it, 30 per second, the frames of the commands of [AUTH](AUTH#aseq--commands)). At given frames, it does what the AUTH file doesn't:
+
+- it moves nodes of the models of the characters of the cutscene with `0x0C9` (NodeTransform), before the cutscene starts (the pose at its first frame) and during it;
+- it places characters with `0x018` (SetPosition) and `0x01D` (SetAngle), also characters that the AUTH file doesn't declare: objects of the [CHRT](CHRT) scripts of the map or of the package of the cutscene, which then appear, move or go away (to a position out of sight) at those frames;
+- it attaches characters to the bones of the characters of the cutscene with `0x0E6` (Attach), e.g. an object in a hand, and detaches them with `0x01B` (Detach);
+- it plays effect sequences of the bank of the cutscene with `0x06C` (SoundCommand), with the sound IDs of the sound commands of AUTH;
+- it starts threads with `0x002` (StartThread) that do the same every frame, until the cutscene ends or the function ends them with `0x003` (KillThread).
+
+In `scene/01/d000` (Dobuita), the cutscenes 16 (`seqdata1.bin` or `seqdata4.bin` of `BUSS`, Ryo gets on the bus) and 17 (`seqdata2.bin` or `seqdata5.bin`, he gets off) open and close the doors of the bus `BUS_` (its model `BUSS530G.chrm`) and turn its wheels. Its nodes:
+
+| Node | Parent | Position | Part |
+|-----:|--------|----------|------|
+| 153, 154 | root, 153 | −1.32, 0.21, −3.80 | Front door: two leaves, 154 at 0.45 m from 153 |
+| 157, 158 | root, 157 | −1.32, 0.22, −1.26 | Middle door, first pair of leaves |
+| 155, 156 | root, 155 | −1.32, 0.22, 0.54 | Middle door, second pair of leaves, toward the first one |
+| 163 | 162 (1.11, 0.5, −2.08) | | Front wheel of one side |
+| 173 | 172 (−1.11, 0.5, −2.08) | | Front wheel of the other side, turned 180° around Y |
+| 182 | root | 0, 0.5, 2.40 | Back wheels (one mesh) |
+| 196 | root | 0, 0, 0 | *Probably* the lights: moved 100 down (out of sight) before 17:30, at its place after (GetDate) |
+
+| Cutscene | Frame | Calls |
+|---------:|------:|-------|
+| 16 | 0 | Front door open: rotation Y of 153 `0x371C` (77.3°) and of 154 `0x770A` (167.6°). Sound `0x1D04A9` (the effect 28 of `a1_busno.snd`) |
+| 16 | 100 to 130 | A thread closes the front door: 153 from `0x393E`, −455 per frame, and 154 from `-0x770A`, +983 per frame, 31 frames (to 0) |
+| 16 | 125 | Sound `0x1E04A9` (stops the effect 28). A thread turns the wheels every frame: `0xAAA` (15°) added to the rotation X of 163 and 173, `-0xAAA` to 182 |
+| 16 | 260 | The thread of the wheels is ended and the loop of the function ends (the two files last 325 frames) |
+| 17 | 0 | Middle door open: rotation Y of 157 `0x371C`, 158 `-0x770A`, 155 `-0x371C`, 156 `0x770A`. With `seqdata2.bin`, sound `0x1B04A9` (the effect 27) |
+| 17 | 132 to 162 | A thread closes the middle door in 31 frames, as the front door |
+| 17 | 165 | Sound `0x1C04A9` (stops the effect 27) and the wheels turn, until the end |
+| 17 | 216 | The loop of the function ends: a fade of 30 frames, then the cutscene is stopped (`0x050` with -6; the two files last 246 frames) |
+
+The same function of `scene/03/ma00` (cutscene 0) and `scene/03/msbs` (cutscene 1) moves the same nodes of `BUS_`.
+
+In the cutscene 2 of `scene/01/d000` (`seqdata0.bin` of `AUTH`, Ryo looks for a number in the phone book of the tobacco shop), the AUTH file declares only `AKIR`; a thread started by the function places two phone books, with the flags `0x78000000`:
+
+| Character | Model | Script | Frame | Calls |
+|-----------|-------|--------|------:|-------|
+| `TBK1` | `DENS501G` (closed book) | `CHARA.chrt` of `omg.pkf`, at (38.1611, 1.002, 10.1892), angle Y 64.0833 | 0 | Position (38.1611, 0.972, 10.1892), angles (0, `0x2D92`, 0): the place of its script, 3 cm lower |
+| `TBK2` | `DENS502G` (open book) | `CHARA.chrt` of `auth.pkf`, at (6.3, -10, -3.645) | 0 | Position (0, -10, 100), out of sight |
+| `TBK1` | | | 120 | Position (0, -10, 100) |
+| `TBK2` | | | 120 | Position (38.2248, 0.9712, 10.056), angles (0, `0xACBC` (242.9°), 0): the open book on the counter, under the hand of Ryo |
+
+After the cutscene, the function places `TBK2` once more, with a vector of its data.
+
+##### Bones of the attachments
+
+The bone of `0x0E6` (Attach), as the node of `0x019` (GetPosition, argument 1), is a bone of the skeleton of the motion module (`MOTM`) of the character, not a node ID of its [MT5](MT5) model nor a bone of the [MOTN](MOTN) motions. The game builds the skeleton from one of six templates of 37 bones (a table of 12-byte entries at `0x0C2A22C4` in `1ST_READ.BIN`, each one with a pointer to the count of bones and one to the bones, 0x24 bytes each: the number in the byte 0, the position (3 floats at 0x08) and the rotation (3 integers at 0x14) relative to the parent, and a pointer to the indices of the children at 0x20); the templates differ in the lengths of the bones, and two of them list the arm of the +Z side first. The bones, by number:
+
+| Bones | Parent | Part | Nodes of the bodies |
+|------:|-------:|------|---------------------|
+| 0 | — | Hips (1.15 above the floor in the template 0) | |
+| 1 to 3 | 0 | Torso, 0.381 long | `0x01` |
+| 4 to 6 | 3 | Head, 0.209 long (and bone 47, a child of 5) | `0xFFBD` |
+| 7 to 12 | 3 | Arm of the −Z side: shoulder, upper arm (bone 10 at 0.243 from 9), forearm (bone 11 at 0.251 from 10), and the hand (12, at the place of 11) | `0x09`–`0x0B`, `0xFFBE` |
+| 13 to 18 | 3 | Arm of the +Z side, the hand at 18 | `0x04`–`0x06`, `0xFFBF` |
+| 19 to 21 | 0 | Pelvis | `0x0E` |
+| 22 to 28 | 21 | Leg of the −Z side: thigh, shin (bone 25 at 0.393), foot (bone 26 at 0.445) and toes | `0x15`–`0x18` |
+| 29 to 35 | 21 | Leg of the +Z side | `0x10`–`0x13` |
+
+The bone 18 is then the right hand (the node `0xFFBF` of the bodies, the one of the hands `_TR`) and the bone 12 the left hand. In the bytecode of the 136 SCN files, `0x0E6` attaches to the bone 18 374 times, to 12 112 times, to 0 35 times (often characters that aren't persons, e.g. `KEIH`, `GABS`), to 5 5 times and to 11 twice.
+
+##### Before the cutscene
+
+The function that plays a cutscene is often called by the function of an event, which prepares it before: it loads the packages, hides, wakes or puts characters to sleep (`0x01F` CharacterDisplay, `0x0A8` CharacterActive) and places objects, often where other characters are (GetPosition and GetAngle of one, then SetPosition and SetAngle of the other, with the same flags). That event is itself called by the loop of the map (a thread started at the start of the program, which runs once per frame), when Ryo is at its place. What the cutscene shows is then what the program has done until then, also in the frames before.
+
+The vending machines of `scene/01/d000` (Dobuita) work in this way. The map has two machines, `VM_0` and `VM_1` of the `CHARA.chrt` of `omg.pkf` (model `JIHS5GTG`, flags `DISP`, at (17.95, 0.0724, 25.969) and (−97.8901, 0.0724, 96.8261) in the script). The program moves them: at the end of each frame, the loop of the map takes Ryo's position (a variable of the program, written every frame by the loop of the game with GetPosition of `AKIR`) and, by the zone where he is, puts the two machines at two of four places (Y 0.0724; the angles are integers, `0x10000` = 360°):
+
+| Zone of Ryo (X, Z) | `VM_0` | `VM_1` |
+|--------------------|--------|--------|
+| X > −22.5 and Z < 70 | (17.95, 25.969), `0xED27` | (−70.8, 56.6), `0x2882` |
+| X > −90.1 and Z < 70.1 | (−70.8, 56.6), `0x2882` | (17.95, 25.969), `0xED27` |
+| X > −70.1 and Z > 70 | (−15.99, 72.2601), 0 | (−70.8, 56.6), `0x2882` |
+| X < −70 and Z < 85 | (−108.82, 74.61), `0xA1C6` | (−70.8, 56.6), `0x2882` |
+| otherwise | (−97.89, 96.83), `0xA60F` | (−108.82, 74.61), `0xA1C6` |
+
+The machine of the third zone is the one of the cutscenes 20, 21, 22 and 24: the event that plays them (when Ryo is at X between −23 and −11, Z above 72.5 and above the line Z = 0.4274 X + 79.49, from 8:00 to 18:59, with some flags of the game) loads the package `VEND` of `/scene/01/stream/` (`scene/01/stream/vend.pkf`, with `JIHN`, model `JIHS5KNG.MT5` of `vend.pks`, at (0, 0, 10000) in its script, and `HAND`, the arm of Ryo `YKB_UR`) and `VMSA` (`MALS` and `GOMB`, a bin, `GMKHI99G`, at (−15.295, 0.072, 72.273), which it puts to sleep at once), hides `VM_0`, and copies its position and angles to `JIHN` (flags `0x78000000`): the machine of the close-ups takes the place of the machine of the map. It then loads the packages `DJHN_01` to `DJHN_07` and plays their cutscenes (slots 20 to 26) by the choices of the player (whether Ryo has 100 yen, buys and which drink); another event, at another place, does the same with the cutscenes 20, 21, 23, 25 and 26.
+
+The drink is a variable of the program: before the choice, the event sets the character of the can to `CAN1` and the drink to `"SPRT"`, and the menu of the machine changes it to `"COKE"`, `"FATG"`, `"FATO"`, `"SPRT"` or `"CAFE"` (the choice of the player; another function sets `"ATRK"` instead when a number of `0x009` from 0 to 100, *probably* random, is above 74). Once a drink is chosen, a function of the program loads the package of that name from `/scene/01/stream/` (`0x13C` with `0, 0, "/scene/01/stream/", drink`) until the character `CAN1` exists (`0x166` with 1): each of `atrk.pkf`, `cafe.pkf`, `coke.pkf`, `fatg.pkf`, `fato.pkf` and `sprt.pkf` has a `CAN1`, the can of its drink. With no choice (the value at the start of the event), the can is that of `sprt.pkf`.
+
+In the cutscene 22 (`seqdata3.bin` of `djhn_03.pks`, 2260 frames, `AKIR` and `YKHI`, Ryo buys a drink for the shopkeeper and shows him a letter), the function:
+
+| Frame | Calls |
+|------:|-------|
+| 0, 1 | `0x0C9` on the nodes 152 and 153 of `MALS` (the letter, of `VMSA`: closed) and, from a thread, of `CAN1` |
+| 160 | Shows `CAN1` and attaches it to the bone 18 (right hand) of `AKIR`, at (0.1081, 0.0192, −0.0134), angles (`-0x101D`, `0x5078`, `-0x24E8`) |
+| 255 | Detaches `CAN1` and attaches it to the bone 18 of `YKHI`, at (0.0961, 0.0192, −0.0174), angles (`-0xFBF8`, `0x5078`, `0xF3F9`) |
+| 580 | Shows `MALS` and attaches it to the bone 18 of `AKIR`, at (0.0871, 0.0302, −0.0924) |
+| 625 to 666 | Opens the letter: the rotation Z of its node 152 (+1456 per frame, 21 frames) and of 153 (−1456) |
+| 675 to 980 | `0x02C` on `YKHI` with the position of `MALS` (GetPosition), *probably* to look at the letter |
+| 700 | Detaches `MALS` and attaches it again to the bone 18 of `AKIR`, at (0.1491, 0.0812, −0.0234) (Ryo shows it) |
+| 1031 to 1120 | Closes the letter |
+| 1160 | Detaches and hides `MALS` |
+| 1600 | Puts `JIHN` to sleep |
+| 1810 | Detaches `CAN1` (`YKHI` drops it): from then on, it goes down 0.04 per frame (GetPosition, then SetPosition with `0x38000000`) while its height is above 0.62 |
+| 1838 | Hides `CAN1` |
+
+Running the [bytecode](SCN#bytecode) of the 136 SCN files frame after frame from the function that plays each slot (the slots played or loaded with known values: 290; the call that plays them is found in 270), with `0x050` (-1) returning 1 during 600 frames, the threads it starts and the waits of `ctx[0x2C]` (the service 0 waits the number of frames of its argument), and before it from the functions that call it, as long as they get to the call (the cutscenes played before ending at once, the waits for another thread going on with the variables they read unknown, the other ones kept): 38 cutscenes are reached from the functions of their events (102 functions up in all), and what the programs do before them gives 6,368 calls at their frame 0. 22 cutscenes move nodes (15,247 calls), 116 place characters (3,350 calls of SetPosition and SetAngle with known values), 253 show, hide, wake or put characters to sleep (10,099 calls), 15 attach or detach characters (29 calls in their first 600 frames), and 49 play sound commands (126). In 7 cutscenes (20 to 26 of `scene/01/d000`), the variables of a function that loads the package of a character are known at the start of the cutscene: `CAN1` and `"SPRT"`, the can of `scene/01/stream/sprt.pkf`. The cutscenes 20 to 26 of `scene/01/d000` place `JIHN` at the place of `VM_0` of the zone of Ryo at the start of the cutscene (without it, only its height is known: Y 0.0724, the same at every place).
+
+The vectors that the programs read with `0x019` (GetPosition) and `0x01C` (GetAngle) aren't known without the game, except those that the program has set itself and Ryo's position at the start of the cutscene: e.g. the cutscene 51 of the `jomo` programs copies every frame the position and the angles of a character to nine others (`HBL1`…`HBL9` or `RBL1`…`RBL9`), each one the values of a frame before the previous one. Besides the bus: the nodes 8, 13 and 18 of `CAR_` in the cutscenes 0 and 1 of `scene/02/d000` (every frame), 8, 18 and 23 of `FORK` in the cutscene 0 of `scene/03/m3fb`, 7 and 12 of `DOOR` in the cutscenes 0 to 3 of `scene/02/gmct`, the bus `BUS_` in the cutscene 0 of `scene/03/mend`, `FORK` in the cutscene 1 of `scene/03/mfsy`, 152 and 153 of `MALS` in the cutscenes 22 and 24 of `scene/01/d000`, and one or two calls in `scene/01/toki` (`TEGS`), `scene/03/mend` (`SHIP`) and `scene/03/mfsy` (`KMEM`). Among the characters placed: the phone books of `scene/01/d000`, `AKIR` at the frame 216 of the cutscene 17 of the `d000` maps, the forklifts, boxes and other objects of the cutscene 0 of `scene/03/ma00` (`FORK`, `FOR2`, `BOX1`…`BOXG`, 28 characters), `HIK_` every frame in the cutscene 4 of `scene/01/op00`, and one or two characters in `scene/01/tatq` (`ITEM`), `scene/02/gmct` (`SLOT`), `scene/02/mfsy` (`AKIR`), `scene/02/ms08` (`SHIN`, `SARC`), `scene/03/mend` (`STR_`, `SHIP`) and `scene/03/mfsy` (`BTLD`).
 
 ### Strings of the code
 
