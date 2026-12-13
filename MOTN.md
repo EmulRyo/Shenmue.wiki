@@ -92,7 +92,7 @@ The motions are not stored in the order of the table, and two entries can share 
 
 ## Attribute block
 
-A variable-size block of 32-bit words for each motion, between the motion table and the names. Its size is the distance to the next block (the last one ends at `namesOffset`); it is a multiple of 4 and always ends with a word `0`. The meaning is unknown.
+A variable-size block of 32-bit words for each motion, between the motion table and the names. Its size is the distance to the next block (the last one ends at `namesOffset`); it is a multiple of 4 and always ends with a word `0`. After the first 12 bytes (unknown) it is a list of entries of bytes: the first byte is the kind of the entry, whose size is in a table of the game (at `0x0C2A265C` of `1ST_READ.BIN`: 4 bytes for the kind 1, 8 for 2, 20 for 4, 4 for `0x13`...). A kind 0 or 8 ends the list (code at `0x0C10C460`). The entry `0x13` marks the [mirrored motions](#mirrored-motions); the meaning of the others is unknown.
 
 - 2597 of the 3753 different blocks are 16 bytes of zeros, and 569 are `0, 0, 0, 0xFFFF0001, 0`.
 - The rest (up to 188 bytes) start with three words (often 0) followed by a list of words that looks like a stream of commands at given frames: e.g. `0x00000008`, then pairs such as `0x00120001 0x00050008` and `0x01120001 0x00050008` (same values for `0x0012` and `0x0112`, probably the left and right side), or `0x05040005 0x001B76AB`.
@@ -107,7 +107,7 @@ Every motion starts with a 32-bit word:
 
 | Bits  | Name     | Description                                                                     |
 |------:|----------|---------------------------------------------------------------------------------|
-| 0–14  | `frames` | Length of the motion in frames: the keys go from frame 0 to frame `frames`      |
+| 0–14  | `frames` | Length of the motion in frames: the keys go from frame 0 to frame `frames - 1` (`frames + 1` samples in the [sampled motions](#sampled-motions)) |
 | 15    | `wide`   | The keyframe counts are uint16 instead of uint8 (61 motions, from 446 to 4412 frames) |
 | 16–31 | `type`   | `0xFFFF`: [sampled motion](#sampled-motions). Bit 31 set: [raw motion](#raw-motions). Otherwise a [keyframe motion](#keyframe-motions), and the value is a [character type](#character-types) (0 to 20). The raw motions use the same values in bits 16–30 |
 
@@ -235,12 +235,26 @@ When a motion is changed, the game blends the two: the rotations of each bone (a
 | 0x04   | 1    | uint8    | `unknown`  | 0 or 1 |
 | 0x05   | 1    | uint8    | `children` | Number of children |
 | 0x06   | 1    | uint8    | `mirror`   | Index of the same bone of the other side, on the bones of one side; 0 otherwise |
-| 0x07   | 1    | uint8    | `unknown`  | 0 to 4 |
+| 0x07   | 1    | uint8    | `mirrorRule` | How the rotation changes in a [mirrored motion](#mirrored-motions), 0 to 4 |
 | 0x08   | 12   | float[3] | `position` | Relative to the parent: the lengths of the limbs |
 | 0x14   | 12   | int32[3] | `rest`     | Rotation at rest, around X, Y, Z (`0x10000` = 360°) |
 | 0x20   | 4    | uint32   | `children` | Address of the indices of the children (uint8 each) |
 
 A bone aimed at a position that the motion doesn't give keeps its rotation, and the joint after it its rest (e.g. the neck of the animals). With the position, the joint takes the aim, without its rest.
+
+#### Mirrored motions
+
+The game can play a motion as seen in a mirror, with the left and the right of the body swapped: a turn to the left becomes a turn to the right. The motions that programs and the game itself play are mirrored if their [attribute block](#attribute-block) has an entry `0x13`: 62 of `motion/motion.bin`, mostly those of a right side, which share the data of the left one (e.g. `AKI_AKI_WALK090_R` and `AKI_AKI_WALK090_L`, `AKI_AKI_TURN045_R` and `_L`), and a few of other files (e.g. `EXB_AKI_AKI_WALK045_R` of `scene/01/free/m_exbf.bin`). The motions of the commands of the cutscenes ignore that entry, and are mirrored if the command [says so](AUTH#commands) (code at `0x0C10D0CC` and `0x0C10D5EE`). A motion played on a part of the body ([PartMotion](MAPINFO), `0x0A1`) has its own state: mirrored if either its attributes or the last argument of the call say so, but not both (code at `0x0C10D7F6`).
+
+Each bone with a side takes the channels of the bone of the other side (`mirror` of the [skeleton](#skeleton)), the positions change the sign of X, and the rotations change by the `mirrorRule` of the bone (table at `0x0C2A24EC`), in turns:
+
+| Rule | Bones | Rotation (x, y, z) becomes |
+|-----:|-------|----------------------------|
+| 0    | Hips and feet | (x, −y, −z) |
+| 1    | Pelvis and torso | (−x, −y − 0.5, −z) |
+| 2    | Head | (−x − 0.5, −y, z) |
+| 3    | Thighs, shoulders, upper arms and hands | (−x, −y, z) |
+| 4    | The rest | unchanged |
 
 #### Skeleton of the animals
 
@@ -271,13 +285,15 @@ The dogs (type 18, `DOG`) and the cats (type 20, `KCT`) have skeletons of their 
 | 31–36 | r, r, —, —, p, r | 21 | Front leg | `0x09`, `0x0A`, `0x0B`, `0xFFBE` | The leg of the −Z side, as the arm of the people (bones 25 to 30): shoulder, upper arm aimed at the paw, two joints (34 is the forearm), position of the paw, rotation of the paw relative to the forearm |
 | 37–42 | r, r, —, —, p, r | 21 | Front leg | `0x04`, `0x05`, `0x06`, `0xFFBF` | The leg of the +Z side |
 
-All four legs of the animals bend to −Y, as the elbows of the people: the hind legs of the models fold with their hock to the back. The models of the dogs come with a lighter one without paws, feet and ears (17 nodes, in the same packages), and `DOGC.pks` has one without front legs.
+All four legs of the animals bend to −Y, as the elbows of the people: the hind legs of the models fold with their hock to the back. The models of the dogs come with a lighter one without paws, feet and ears (17 nodes, in the same packages), and `DOGC.pks` has one without front legs. `DG1_M.chrm` of `scene/03/dxms/xmas.pks` (the dog of the Christmas Dobuita) has no shoulder: its upper arms `0x05` and `0x0A` hang from the torso `0x01`, so bones 31 and 37 move no node.
+
+`xmas.pks` also has the 21 dog motions of `scene/02/free/m_dog.bin` with the same IDs (`0xEA01` to `0xEA15`), which the program of `scene/03/dxms` plays: `scene/03/free/m_dog.bin` has only `0xEA01`. In its cutscene 5 the dog walks with `0xEA05` (`DOG_DOG_WALK3_LP`), played by PlayMotion ([MAPINFO](MAPINFO#functions-of-the-game)) with no motion command of the [AUTH](AUTH) file. The game finds a motion ID in the first loaded file whose `firstID` and `lastID2` enclose it (`0x0C092F14` of `1ST_READ.BIN`).
 
 The other skeletons of animals in the table, types 16 (41 bones) and 17 (42 bones), are numbered differently (e.g. the torso is bone 19 in type 16 and 17 in type 17, with one bone of tail). The raw motions of the cat (`EXB_CAT_*`, type 16) have bones up to 42 in their mask, out of the skeleton of type 16: how they map is unknown. `DOG_DOG_WALK_LP` of `free/m_dog.bin` (type 18) has yet another numbering, with bones up to 44 (`0pr 1r 4r 7p 8r 9r 13p 14r 15r 19p 20r 23p 24r 27r 29p 31r 32r 33r 34r 37p 38r 39r 40r 43p 44r`), which fits no skeleton of the table; the 21 dog motions of `free/m_free.bin` use the quadruped set.
 
 **Section 0 — Keyframe counts.** One uint8 per channel (uint16 if `wide` is set): the number of keys of the channel besides the first and the last one, which always exist. If the next section uses uint16 and the size is odd, one padding byte follows.
 
-**Section 1 — Keyframe frames.** For each channel in order, the frames of its inner keys: uint8 if `frames` is 255 or less, uint16 otherwise. The first key is at frame 0 and the last one at frame `frames`; neither of them is stored. The frames grow, but two keys can have the same frame (683 channels), which makes a jump in the value.
+**Section 1 — Keyframe frames.** For each channel in order, the frames of its inner keys: uint8 if `frames` is 255 or less, uint16 otherwise. The first key is at frame 0 and the last one at frame `frames - 1`; neither of them is stored. No inner key of the 1531 keyframe motions of `motion/motion.bin` is at frame `frames - 1`, and the channels with only these two keys move at the speed of their tangents only with the last key there: e.g. the hips of the walk `0x2DF` of Ryo (37 frames) go from Z = -0.040 to Z = -1.479 with tangents of -1.20 units per second, 0.040 per frame, which takes 36 frames. The frames grow, but two keys can have the same frame (683 channels), which makes a jump in the value.
 
 **Section 2 — Key types.** For each channel in order, 2 bits per key (counting the first and the last one), 4 keys per byte starting with the highest bits; every channel starts on a new byte and the unused bits are 0. One padding byte follows if needed to make `offsets[3]` even. The type is the number of values the key stores in section 3:
 
@@ -298,9 +314,9 @@ Example (`scene/01/jomo/common01.pks`, `M_TBLK`, motion 0 `AKI_KAIWA_LP_DENWA_HA
 
 ```
 bone list    0x01F8 (bone 0, pos+rot) 0x0238 (bone 1, rot) 0x0A38 (bone 5, rot) 0x11C0 (bone 8, pos) ... 0 → 63 channels
-channel 1    bone 0 position Y   counts 1  frames [0] 30 [60]  types 2 2 2
+channel 1    bone 0 position Y   counts 1  frames [0] 30 [59]  types 2 2 2
              values (-0.0011, 1.1309) (-0.0046, 1.1299) (-0.0011, 1.1309)
-channel 3    bone 0 rotation X   counts 0  frames [0] [60]     types 3 1
+channel 3    bone 0 rotation X   counts 0  frames [0] [59]     types 3 1
              values (-0.0061, 0.0, -0.0010) (-0.0010)
 ```
 
@@ -332,7 +348,7 @@ The entries are the nodes of the [MT5 / CHRM](MT5) model of the object, in the o
 
 ### Raw motions
 
-Bit 31 of the first word is set. The motion stores the value of every channel at each frame, with no keys: `frames` blocks of the same size (not `frames + 1` as the keys of the other motions), one after the other. Unlike the keyframe motions, they give the bend of the knees and the elbows instead of the positions that the feet, the hands and the head reach (forward kinematics).
+Bit 31 of the first word is set. The motion stores the value of every channel at each frame, with no keys: `frames` blocks of the same size, one after the other, like the frames 0 to `frames - 1` of the keyframe motions. Unlike the keyframe motions, they give the bend of the knees and the elbows instead of the positions that the feet, the hands and the head reach (forward kinematics).
 
 | Offset | Size          | Type      | Name        | Description                                                |
 |-------:|--------------:|-----------|-------------|------------------------------------------------------------|
