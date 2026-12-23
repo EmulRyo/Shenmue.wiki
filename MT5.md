@@ -190,6 +190,31 @@ Some bodies have nodes that the game moves with the motions of the character, by
 
 The game finds these nodes when it creates the character: it simulates the chains (the first nodes of the braid swing with the speed of the head, the others fall with gravity and stay outside capsules on the bones of the body; the nodes `0x0079` of Nozomi sway by about a degree with the speed of the head or the gusts of the wind) and the panels (each row falls from the one above, out of spheres on the bones of the legs, above the ground; the rows of a closed panel keep the vertices at most twice the radius of the smallest sphere apart); the inside of a panel takes its vertices. The panels `0xFFB6` and `0xFFB7`, and `0xFFB8` and `0xFFB9`, move together, and for some bodies (e.g. Ryo) an edge of both is sewn: the vertices of the same row of that column of the two panels (the last column for Ryo, below the first row) go to their middle, so the two halves of the jacket stay joined along that edge.
 
+The programs of the maps can choose another type of movement for the panels of a character (`0x142`, ClothType, see [MAPINFO](MAPINFO#functions-of-the-game)):
+
+| Type | Movement of the panels |
+|------|------------------------|
+| 0 | The default: each row takes a part of the speed of the one above (half of it for most bodies), and falls towards the knees or the ankles |
+| 1, 2, 5 | Falls straight down. 1 and 2 have their own spheres, the same for every body |
+| 4 | Its own spheres, with a wind and a wave by row and column (8 rows of 20, those of the skirt of Shenhua) |
+| 6 | As 0, with its own spheres |
+| 7 | Its own spheres, all the speed of the row above and a wave by row and column |
+| 8 | All the speed of the row above |
+| 9 | All the speed of the row above, with a wind on `0xFFB8` (and a fifth of it on `0xFFB9`) and a wave (0.3 times on `0xFFB9`), both stronger in the lower rows |
+
+With all the speed of the row above, the clothes aren't left behind by a character carried by something fast. The wind blows towards the front of the character, at 0.04 m per frame plus a change of up to 0.053 m made of four sines; the wave moves the vertices horizontally, with a different phase for each column. The programs use the types 2 and 4 for Shenhua (`SINF`), 5 and 8 for Ryo (`AKIR`), 7 for Nozomi (`HRSK`) and 9 for Lan Di (`SORY`) on the ship that takes him away (the cutscene of `YARN` in `scene/03/mend`), which moves 0.46 m per frame.
+
+They also set and clear flags of the panels of a character (`0x025`, ClothFlags):
+
+| Bit | Meaning |
+|-----|---------|
+| `0x02` | At rest: the panels are drawn as in the model, without simulation |
+| `0x04` | Still: they keep the last shape drawn. When it is cleared, they hang again from their first row |
+| `0x08` | The ground doesn't stop them. Set at first for all the bodies but `CHA`, `SYU` and `KOK` |
+| `0x10` | They hang again from their first row at the next frame, which clears it (set by `0x132`, OsageReset) |
+
+The programs leave the clothes at rest during some shots (Ryo, Terry and his men, Nozomi...), and free them from the ground in many cutscenes and fights. In the cutscenes, the bit `0x04` is only set for Shenhua (`SINF`), `TAIJ` and `TJMA`.
+
 ## Door signs
 
 Many doors of the shops (`DRnn_nnn` models, e.g. `scene/01/dski/dr13_012.mt5`, `scene/01/dpiz/dr01_009.mt5`) have a small sign that says whether the shop is open or closed. The sign is made of two sibling nodes, children of the node of a door leaf (`0x0C` or `0x07`), with the same transform (usually none) and the same bounding sphere (in some doors, e.g. `DR02_019` of `scene/01/drht`, the centers differ by a few hundredths of a millimeter because the meshes are slightly different): both meshes are in the same place, and only one of them is meant to be shown.
@@ -243,7 +268,7 @@ The detailed faces (`_F`, e.g. `model/face/aso_f.mt5`, `ASO_F.chrm`) and hands (
 | Left hand (`_TL`)  | `0x000B` (also `0x000A`, `0x000C`) | `0xFFBE`        | `0x000B` (lower arm)        | X → −Y, Y → −Z, Z → X                     |
 | Right hand (`_TR`) | `0x0006` (also `0x0005`, `0x0007`) | `0xFFBF`        | `0x0006` (lower arm)        | X → −Y, Y → −Z, Z → X                     |
 
-In 16 of the 83 different bodies (`_L` and `_M` files, by content) the hands are one level lower: the lower arms `0x0006` and `0x000B` have a child `0x0007` and `0x000C` (the wrist, about 0.24 from the lower arm, where the hand is in the other bodies), and `0xFFBF` and `0xFFBE`, with the fingers, are children of them at their origin: `acs_m`, `bib_l`, `bob_l`, `fub_m`, `fuc_m`, `fud_m`, `fuk_m` (Fukusan), `jea_l`, `jnc_l`, `joj_m`, `kok_m` (Lan Di), `mir_l`, `svb_l`, `tuw_l`, `yab_l` and `yea_l`. 66 have the hands under the lower arms, and `doo_l` has no `0xFFBF`.
+In 16 of the 83 different bodies (`_L` and `_M` files, by content) the hands are one level lower: the lower arms `0x0006` and `0x000B` have a child `0x0007` and `0x000C` (the wrist, about 0.24 from the lower arm, where the hand is in the other bodies), and `0xFFBF` and `0xFFBE`, with the fingers, are children of them at their origin: `acs_m`, `bib_l`, `bob_l`, `fub_m`, `fuc_m`, `fud_m`, `fuk_m` (Fukusan), `jea_l`, `jnc_l`, `joj_m`, `kok_m` (Lan Di), `mir_l`, `svb_l`, `tuw_l`, `yab_l` and `yea_l`. 66 have the hands under the lower arms, and `doo_l` has no `0xFFBF`. The nodes `0x0007` and `0x000C` have a mesh of their own, the end of the forearm or of the sleeve (56 vertices in `acs_m`, Terry), which stays when the detailed hands replace `0xFFBF` and `0xFFBE`: the negative vertex indices of those hands point to it instead of to the lower arm.
 
 The upper 16 bits of the root ID are `0`, `1`, `4` or `9` (unknown meaning). The rotations are the ones of 154 of the 166 bodies of the game (the rest are posed differently). The meshes of the body nodes `0xFFBD`, `0xFFBE` and `0xFFBF` are low detail versions of the parts that replace them, with about the same bounding box. Most bodies (177 of the 244 `_L` and `_M` files) also have a child `0xFFBC` of the head: the low detail mouth and jaw, also replaced by the face. The game doesn't draw the meshes of `0xFFBD` and `0xFFBC` while the face is shown, but it draws their other children (e.g. the hair strands `0x0078`, `0x0079`). A few faces (e.g. `mgr_f.mt5`) have the root ID `0xFFFF` and only triangles with negative indices.
 
